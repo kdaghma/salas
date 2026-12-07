@@ -1,0 +1,286 @@
+// Logique du service : carte, tables, ruptures, allergies, tickets.
+// Ce fichier ne dépend ni du navigateur ni de l'IA : il est testable seul (voir tests/).
+
+export function normaliser(texte) {
+  return String(texte ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+// ---------- Import de la carte (CSV) ----------
+// Colonnes reconnues : id ; nom ; categorie ; prix ; destination (bar/cuisine) ; allergenes ; formats
+// Plusieurs allergènes ou formats sont séparés par « | » (ex. : gluten|lait, bouteille|verre).
+export function parserCSV(texte) {
+  const lignes = String(texte).replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
+  if (!lignes.length) return { produits: [], erreurs: ["Fichier vide"] };
+
+  const sep = lignes[0].split(";").length >= lignes[0].split(",").length ? ";" : ",";
+  const decouper = (ligne) => {
+    const cases = [];
+    let courant = "";
+    let entreGuillemets = false;
+    for (let i = 0; i < ligne.length; i++) {
+      const c = ligne[i];
+      if (c === '"') {
+        if (entreGuillemets && ligne[i + 1] === '"') { courant += '"'; i++; }
+        else entreGuillemets = !entreGuillemets;
+      } else if (c === sep && !entreGuillemets) { cases.push(courant); courant = ""; }
+      else courant += c;
+    }
+    cases.push(courant);
+    return cases.map((x) => x.trim());
+  };
+
+  const entetes = decouper(lignes[0]).map(normaliser);
+  const colonne = (nom) => entetes.indexOf(nom);
+  const ci = {
+    id: colonne("id"), nom: colonne("nom"), categorie: colonne("categorie"), prix: colonne("prix"),
+    destination: colonne("destination"), allergenes: colonne("allergenes"), formats: colonne("formats"),
+  };
+  if (ci.nom < 0) return { produits: [], erreurs: ['Colonne « nom » manquante dans la première ligne'] };
+
+  const produits = [];
+  const erreurs = [];
+  const ids = new Set();
+  const liste = (s) => s.split("|").map((x) => x.trim()).filter(Boolean);
+
+  lignes.slice(1).forEach((ligne, i) => {
+    const v = decouper(ligne);
+    const lire = (cle) => (ci[cle] >= 0 ? v[ci[cle]] || "" : "");
+    const nom = lire("nom");
+    if (!nom) { erreurs.push(`Ligne ${i + 2} : nom vide`); return; }
+    const id = lire("id") || "P-" + String(i + 1).padStart(3, "0");
+    if (ids.has(id)) { erreurs.push(`Ligne ${i + 2} : identifiant en double (${id})`); return; }
+    ids.add(id);
+    const prix = parseFloat(lire("prix").replace(",", "."));
+    produits.push({
+      id,
+      nom,
+      categorie: lire("categorie") || "Divers",
+      prix: Number.isNaN(prix) ? null : prix,
+      destination: normaliser(lire("destination")) === "bar" ? "bar" : "cuisine",
+      allergenes: liste(lire("allergenes")).map((a) => normaliser(a)),
+      formats: liste(lire("formats")),
+    });
+  });
+  return { produits, erreurs };
+}
+
+// ---------- État du service ----------
+export function etatInitial(produits = []) {
+  return { produits, epuises: [], tables: {}, tickets: [], journal: [], compteur: 0 };
+}
+
+// Version courte de la carte, envoyée à l'IA (pas de prix ni d'allergènes : inutile pour comprendre)
+export function carteCompacte(etat) {
+  return etat.produits.map((p) => ({ id: p.id, nom: p.nom, categorie: p.categorie, formats: p.formats }));
+}
+
+export function trouverProduit(etat, { produit_id, nom } = {}) {
+  if (produit_id) {
+    const p = etat.produits.find((x) => x.id === produit_id);
+    if (p) return p;
+  }
+  const n = normaliser(nom);
+  if (!n) return null;
+  return (
+    etat.produits.find((x) => normaliser(x.nom) === n) ||
+    etat.produits.find((x) => normaliser(x.nom).includes(n) || n.includes(normaliser(x.nom))) ||
+    null
+  );
+}
+
+// Alternative à un produit épuisé : même catégorie, disponible, prix le plus proche
+export function alternative(etat, produit) {
+  const ecart = (p) => (p.prix == null || produit.prix == null ? Infinity : Math.abs(p.prix - produit.prix));
+  return (
+    etat.produits
+      .filter((p) => p.id !== produit.id && p.categorie === produit.categorie && !etat.epuises.includes(p.id))
+      .sort((a, b) => ecart(a) - ecart(b))[0] || null
+  );
+}
+
+export function decrireLigne(l) {
+  let texte = `${l.quantite} ${l.nom}`;
+  if (l.format) texte += ` (${l.format})`;
+  if (l.modificateurs?.length) texte += `, ${l.modificateurs.join(", ")}`;
+  return texte;
+}
+
+// Priorités : 1 = critique (allergie), 2 = urgent (rupture, plat prêt, question), 3 = normal
+export function appliquerActions(etatSource, actions, maintenant = new Date().toISOString()) {
+  const etat = structuredClone(etatSource);
+  const messages = [];
+  const dire = (priorite, texte) => messages.push({ priorite, texte });
+  const noter = (type, detail) => etat.journal.push({ heure: maintenant, type, detail });
+
+  const table = (numero, creer = true) => {
+    const num = String(numero ?? "").trim();
+    if (!num) return null;
+    if (!etat.tables[num] && creer) {
+      etat.tables[num] = { numero: num, couverts: null, ouverteA: maintenant, allergies: [], enAttente: [], envoyees: [] };
+    }
+    return etat.tables[num] || null;
+  };
+
+  for (const a of actions || []) {
+    switch (a.type) {
+      case "ouvrir_table": {
+        const t = table(a.table);
+        if (!t) { dire(2, "Numéro de table manquant."); break; }
+        if (a.couverts) t.couverts = Number(a.couverts);
+        dire(3, `Table ${t.numero} ouverte${t.couverts ? `, ${t.couverts} couverts` : ""}.`);
+        noter("ouverture", `table ${t.numero}`);
+        break;
+      }
+
+      case "allergie": {
+        const t = table(a.table);
+        if (!t) { dire(2, "Pour quelle table, l'allergie ?"); break; }
+        const allergenes = (a.allergenes || []).map(normaliser).filter(Boolean);
+        t.allergies = [...new Set([...t.allergies, ...allergenes])];
+        dire(3, `Table ${t.numero} : ${allergenes.join(", ")} noté.`);
+        noter("allergie", `table ${t.numero} : ${allergenes.join(", ")}`);
+        // Vérifie aussi les plats déjà commandés
+        for (const l of [...t.enAttente, ...t.envoyees]) {
+          const p = etat.produits.find((x) => x.id === l.produitId);
+          const conflit = (p?.allergenes || []).filter((x) => allergenes.includes(x));
+          if (conflit.length) { l.alerte = conflit; dire(1, `Attention, ${conflit.join(", ")} : ${l.nom} déjà commandé, table ${t.numero}.`); }
+        }
+        break;
+      }
+
+      case "commande": {
+        const t = table(a.table);
+        if (!t) { dire(2, "Pour quelle table ?"); break; }
+        const ajoutees = [];
+        for (const l of a.lignes || []) {
+          const p = trouverProduit(etat, l);
+          if (!p) { dire(2, `${l.nom || "Ce produit"} : introuvable sur la carte.`); continue; }
+
+          if (etat.epuises.includes(p.id)) {
+            const alt = alternative(etat, p);
+            dire(2, alt ? `${p.nom} épuisé. Propose ${alt.nom}.` : `${p.nom} épuisé.`);
+            noter("rupture_evitee", `${p.nom}, table ${t.numero}`);
+            continue;
+          }
+
+          let format = null;
+          if (l.format) format = p.formats.find((f) => normaliser(f) === normaliser(l.format)) || l.format;
+          else if (p.formats.length === 1) format = p.formats[0];
+
+          const ligne = {
+            id: "L" + ++etat.compteur,
+            produitId: p.id,
+            nom: p.nom,
+            quantite: Math.max(1, parseInt(l.quantite, 10) || 1),
+            format,
+            modificateurs: (l.modificateurs || []).map(String),
+            destination: p.destination,
+            aPreciser: p.formats.length > 1 && !format,
+          };
+
+          // Une précision (« bouteille ») remplace la ligne qui attendait cette précision
+          const aRemplacer = t.enAttente.findIndex((x) => x.produitId === p.id && x.aPreciser);
+          if (aRemplacer >= 0 && !ligne.aPreciser) t.enAttente.splice(aRemplacer, 1, ligne);
+          else t.enAttente.push(ligne);
+
+          if (ligne.aPreciser) dire(2, `${p.nom} : ${p.formats.join(" ou ")} ?`);
+          const conflit = p.allergenes.filter((x) => t.allergies.includes(x));
+          if (conflit.length) { ligne.alerte = conflit; dire(1, `Attention, ${conflit.join(", ")} : ${p.nom}, table ${t.numero}.`); }
+          ajoutees.push(ligne);
+        }
+        if (ajoutees.length) dire(3, `Table ${t.numero} : ${ajoutees.map(decrireLigne).join(", ")}.`);
+        break;
+      }
+
+      case "envoyer": {
+        const t = table(a.table, false);
+        if (!t || !t.enAttente.length) { dire(2, `Rien à envoyer${t ? ` pour la table ${t.numero}` : ""}.`); break; }
+        const aPreciser = t.enAttente.filter((x) => x.aPreciser);
+        if (aPreciser.length) { dire(2, `À préciser avant l'envoi : ${aPreciser.map((x) => x.nom).join(", ")}.`); break; }
+        // Sécurité : un plat signalé pour une allergie ne part jamais sans confirmation explicite
+        const aConfirmer = t.enAttente.filter((x) => x.alerte && !x.confirme);
+        if (aConfirmer.length && !a.confirmer) {
+          dire(1, `Allergie : confirme ou annule ${aConfirmer.map((x) => `${x.nom} (${x.alerte.join(", ")})`).join(", ")}. Dis « envoie quand même » pour confirmer.`);
+          break;
+        }
+        for (const l of aConfirmer) { l.confirme = true; noter("allergie_confirmee", `${l.nom}, table ${t.numero}`); }
+        for (const destination of ["bar", "cuisine"]) {
+          const lignes = t.enAttente.filter((x) => x.destination === destination);
+          if (lignes.length) etat.tickets.push({ id: "T" + ++etat.compteur, table: t.numero, destination, lignes, heure: maintenant, statut: "a_faire" });
+        }
+        t.envoyees.push(...t.enAttente);
+        t.enAttente = [];
+        dire(3, `Envoyé, table ${t.numero}.`);
+        noter("envoi", `table ${t.numero}`);
+        break;
+      }
+
+      case "annuler": {
+        const t = table(a.table, false);
+        if (!t) { dire(2, "Table introuvable pour l'annulation."); break; }
+        const p = trouverProduit(etat, a);
+        if (!p) { dire(2, "Produit à annuler introuvable."); break; }
+        let i = t.enAttente.findIndex((x) => x.produitId === p.id);
+        if (i >= 0) t.enAttente.splice(i, 1);
+        else {
+          i = t.envoyees.findIndex((x) => x.produitId === p.id);
+          if (i < 0) { dire(2, `${p.nom} n'est pas commandé à la table ${t.numero}.`); break; }
+          const [ligne] = t.envoyees.splice(i, 1);
+          for (const ticket of etat.tickets) ticket.lignes = ticket.lignes.filter((x) => x.id !== ligne.id);
+          etat.tickets = etat.tickets.filter((ticket) => ticket.lignes.length);
+        }
+        dire(2, `Annulé : ${p.nom}, table ${t.numero}.`);
+        noter("annulation", `${p.nom}, table ${t.numero}`);
+        break;
+      }
+
+      case "rupture": {
+        const p = trouverProduit(etat, a);
+        if (!p) { dire(2, "Produit épuisé introuvable sur la carte."); break; }
+        if (!etat.epuises.includes(p.id)) etat.epuises.push(p.id);
+        dire(3, `Noté : ${p.nom} épuisé.`);
+        noter("rupture", p.nom);
+        break;
+      }
+
+      case "reappro": {
+        const p = trouverProduit(etat, a);
+        if (!p) { dire(2, "Produit introuvable sur la carte."); break; }
+        etat.epuises = etat.epuises.filter((id) => id !== p.id);
+        dire(3, `${p.nom} de nouveau disponible.`);
+        noter("reappro", p.nom);
+        break;
+      }
+
+      default:
+        dire(3, "Je n'ai pas compris.");
+    }
+  }
+
+  messages.sort((x, y) => x.priorite - y.priorite);
+  return { etat, messages };
+}
+
+export function marquerPret(etatSource, ticketId, maintenant = new Date().toISOString()) {
+  const etat = structuredClone(etatSource);
+  const ticket = etat.tickets.find((t) => t.id === ticketId);
+  if (!ticket) return { etat, messages: [] };
+  ticket.statut = "pret";
+  ticket.pretA = maintenant;
+  etat.journal.push({ heure: maintenant, type: "pret", detail: `table ${ticket.table}, ${ticket.destination}` });
+  const lieu = ticket.destination === "bar" ? "au bar" : "en cuisine";
+  return { etat, messages: [{ priorite: 2, texte: `${ticket.table}, prête ${lieu}.` }] };
+}
+
+export function fermerTable(etatSource, numero, maintenant = new Date().toISOString()) {
+  const etat = structuredClone(etatSource);
+  delete etat.tables[numero];
+  etat.tickets = etat.tickets.filter((t) => t.table !== numero);
+  etat.journal.push({ heure: maintenant, type: "fermeture", detail: `table ${numero}` });
+  return etat;
+}

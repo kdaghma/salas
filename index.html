@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Assistant">
+  <meta name="theme-color" content="#0f1115">
+  <title>Assistant de salle</title>
+  <style>
+    :root {
+      --fond: #0f1115; --panneau: #181b22; --panneau2: #20242d; --bord: #2c313c;
+      --texte: #eef0f4; --doux: #9aa1ae; --accent: #3fb6a8; --accent-fonce: #2a8d82;
+      --attente: #e0a43a; --envoye: #5b8def; --pret: #49c46b; --alerte: #e5534b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
+    button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+    input, select { font: inherit; }
+
+    /* En-tête et onglets */
+    header { position: sticky; top: 0; z-index: 5; background: var(--panneau); border-bottom: 1px solid var(--bord); padding: env(safe-area-inset-top) 0 0; }
+    .barre { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; }
+    .marque { font-weight: 700; letter-spacing: .2px; }
+    .marque span { color: var(--accent); }
+    .horloge { color: var(--doux); font-variant-numeric: tabular-nums; }
+    nav { display: flex; overflow-x: auto; gap: 4px; padding: 0 8px 8px; }
+    nav button { background: transparent; color: var(--doux); padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
+    nav button.actif { background: var(--panneau2); color: var(--texte); }
+    nav .compteur { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--attente); color: #111; font-size: 12px; font-weight: 700; }
+
+    main { padding: 16px; max-width: 920px; margin: 0 auto; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+    section[hidden] { display: none; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); margin: 20px 0 10px; }
+    .carte-panneau { background: var(--panneau); border: 1px solid var(--bord); border-radius: 14px; padding: 14px; }
+    .vide { color: var(--doux); text-align: center; padding: 24px 8px; }
+
+    /* Service */
+    #btn-parler { width: 100%; height: 34vh; min-height: 180px; border-radius: 22px; background: var(--panneau2); border: 1px solid var(--bord);
+      font-size: 24px; font-weight: 650; user-select: none; -webkit-user-select: none; touch-action: none; }
+    #btn-parler.actif { background: var(--alerte); border-color: var(--alerte); }
+    #statut { text-align: center; color: var(--doux); min-height: 22px; margin: 10px 0; }
+    .clavier { display: flex; gap: 8px; }
+    .clavier input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--bord); background: var(--panneau2); color: var(--texte); }
+    .btn { background: var(--panneau2); border: 1px solid var(--bord); padding: 10px 14px; border-radius: 12px; }
+    .btn.principal { background: var(--accent); border-color: var(--accent); color: #062420; font-weight: 650; }
+    .btn.danger { background: transparent; border-color: var(--alerte); color: var(--alerte); }
+    .btn.petit { padding: 6px 10px; font-size: 13px; }
+    .messages { list-style: none; margin: 0; padding: 0; }
+    .messages li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bord); }
+    .messages li:last-child { border-bottom: 0; }
+    .messages .heure { color: var(--doux); font-variant-numeric: tabular-nums; flex: none; }
+    .messages .p1 { color: var(--alerte); font-weight: 650; }
+    .messages .p2 { color: var(--attente); }
+    .messages .entendu { color: var(--doux); font-style: italic; }
+
+    /* Salle */
+    .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+    .table { text-align: left; background: var(--panneau); border: 1px solid var(--bord); border-left: 5px solid var(--envoye); border-radius: 12px; padding: 12px; min-height: 96px; }
+    .table.attente { border-left-color: var(--attente); }
+    .table.alerte { border-left-color: var(--alerte); }
+    .table .num { font-size: 22px; font-weight: 700; }
+    .table .info { color: var(--doux); font-size: 13px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .badge { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--panneau2); color: var(--doux); }
+    .badge.alerte { background: var(--alerte); color: #fff; }
+    .badge.attente { background: var(--attente); color: #111; }
+    .detail { margin-top: 14px; }
+    .ligne { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--bord); }
+    .ligne:last-child { border-bottom: 0; }
+    .ligne .mod { color: var(--doux); font-size: 13px; }
+    .ligne.alerte .nom { color: var(--alerte); font-weight: 650; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+    /* Bar et cuisine */
+    .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .ticket { background: var(--panneau); border: 1px solid var(--bord); border-top: 5px solid var(--attente); border-radius: 12px; padding: 12px; }
+    .ticket.pret { border-top-color: var(--pret); opacity: .6; }
+    .ticket .entete { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px; }
+    .ticket .entete span { color: var(--doux); font-weight: 400; font-variant-numeric: tabular-nums; }
+    .ticket ul { margin: 0 0 10px; padding-left: 18px; }
+
+    /* Carte */
+    .produits { width: 100%; border-collapse: collapse; }
+    .produits td, .produits th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--bord); }
+    .produits th { color: var(--doux); font-weight: 500; font-size: 13px; }
+    .produits tr.epuise td { color: var(--doux); text-decoration: line-through; }
+    .produits tr.epuise td:last-child { text-decoration: none; }
+    .erreurs { color: var(--attente); font-size: 13px; }
+
+    /* Écran de départ */
+    #depart { position: fixed; inset: 0; z-index: 10; background: var(--fond); display: flex; align-items: center; justify-content: center; padding: 24px; }
+    #depart[hidden] { display: none; }
+    #depart .boite { width: 100%; max-width: 380px; }
+    #depart h1 { font-size: 26px; margin: 0 0 6px; }
+    #depart p { color: var(--doux); margin: 0 0 20px; }
+    #depart input { width: 100%; padding: 14px; border-radius: 12px; border: 1px solid var(--bord); background: var(--panneau2); color: var(--texte); margin: 8px 0 14px; font-size: 17px; }
+    #depart .btn { width: 100%; padding: 15px; font-size: 17px; }
+  </style>
+</head>
+<body>
+  <div id="depart">
+    <div class="boite">
+      <h1>Assistant de <span style="color:var(--accent)">salle</span></h1>
+      <p>Démo – jours 1 et 2</p>
+      <label for="code">Code d'accès</label>
+      <input id="code" type="password" autocomplete="off">
+      <button id="btn-start" class="btn principal">Commencer le service</button>
+      <p id="erreur-depart" class="erreurs" style="margin-top:12px"></p>
+    </div>
+  </div>
+
+  <header>
+    <div class="barre">
+      <div class="marque">Assistant de <span>salle</span></div>
+      <div class="horloge" id="horloge"></div>
+    </div>
+    <nav id="onglets">
+      <button data-vue="service" class="actif">Service</button>
+      <button data-vue="salle">Salle</button>
+      <button data-vue="bar">Bar</button>
+      <button data-vue="cuisine">Cuisine</button>
+      <button data-vue="carte">Carte</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="vue-service">
+      <button id="btn-parler">Maintenir pour parler</button>
+      <p id="statut">Prêt</p>
+      <form class="clavier" id="form-clavier">
+        <input id="saisie" placeholder="Ou tapez une phrase : « table 52, 4 personnes »" autocomplete="off">
+        <button class="btn principal" type="submit">OK</button>
+      </form>
+      <label style="display:block;margin-top:12px;color:var(--doux)">
+        <input type="checkbox" id="voix" checked> Réponses à voix haute (oreillette)
+      </label>
+      <h2>Fil du service</h2>
+      <div class="carte-panneau"><ul class="messages" id="fil"></ul></div>
+    </section>
+
+    <section id="vue-salle" hidden>
+      <h2>Tables ouvertes</h2>
+      <div class="grille" id="grille-tables"></div>
+      <div class="detail carte-panneau" id="detail-table" hidden></div>
+    </section>
+
+    <section id="vue-bar" hidden>
+      <h2>Bons du bar</h2>
+      <div class="tickets" id="tickets-bar"></div>
+    </section>
+
+    <section id="vue-cuisine" hidden>
+      <h2>Bons de la cuisine</h2>
+      <div class="tickets" id="tickets-cuisine"></div>
+    </section>
+
+    <section id="vue-carte" hidden>
+      <h2>Importer la carte</h2>
+      <div class="carte-panneau">
+        <p style="margin-top:0;color:var(--doux)">Fichier CSV : id ; nom ; categorie ; prix ; destination ; allergenes ; formats</p>
+        <div class="actions" style="margin-top:0">
+          <label class="btn principal">Choisir un fichier CSV<input id="fichier-csv" type="file" accept=".csv,text/csv" hidden></label>
+          <button class="btn" id="btn-exemple">Charger la carte d'exemple</button>
+          <button class="btn danger" id="btn-reinit">Nouveau service (tout effacer)</button>
+        </div>
+        <p class="erreurs" id="erreurs-csv"></p>
+      </div>
+      <h2>Produits <span id="nb-produits"></span></h2>
+      <div class="carte-panneau" style="overflow-x:auto"><table class="produits" id="table-produits"></table></div>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

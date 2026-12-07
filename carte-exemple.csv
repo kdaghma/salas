@@ -1,0 +1,21 @@
+id;nom;categorie;prix;destination;allergenes;formats
+ENT-001;Tartare de bœuf;Entrées;14;cuisine;oeufs|moutarde;
+ENT-002;Œuf mayonnaise;Entrées;8;cuisine;oeufs|moutarde;
+ENT-003;Soupe à l'oignon;Entrées;10;cuisine;gluten|lait;
+PLT-014;Côte de bœuf;Plats;34;cuisine;;
+PLT-015;Entrecôte frites;Plats;26;cuisine;;
+PLT-016;Pavé de saumon;Plats;24;cuisine;poisson|lait;
+PLT-017;Risotto aux champignons;Plats;21;cuisine;lait;
+DES-001;Tarte fine aux pommes;Desserts;9;cuisine;gluten|lait|oeufs;
+DES-002;Mousse au chocolat;Desserts;8;cuisine;lait|oeufs;
+DES-003;Salade de fruits;Desserts;7;cuisine;;
+VIN-088;Côtes-du-rhône;Vins rouges;32;bar;sulfites;bouteille|verre
+VIN-092;Crozes-hermitage;Vins rouges;36;bar;sulfites;bouteille|verre
+VIN-095;Saint-joseph;Vins rouges;42;bar;sulfites;bouteille
+VIN-101;Saint-émilion;Vins rouges;48;bar;sulfites;bouteille
+VIN-120;Sancerre blanc;Vins blancs;39;bar;sulfites;bouteille|verre
+BAR-001;Demi;Bières;4.5;bar;gluten;
+BAR-002;Mojito;Cocktails;11;bar;;
+BAR-003;Café;Boissons chaudes;2.5;bar;;
+BAR-004;Café allongé;Boissons chaudes;3;bar;;
+BAR-005;Eau pétillante;Softs;5;bar;;bouteille
