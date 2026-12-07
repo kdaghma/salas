@@ -6,116 +6,252 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Assistant">
-  <meta name="theme-color" content="#0f1115">
+  <meta name="theme-color" content="#0c0c0d">
   <title>Assistant de salle</title>
   <style>
     :root {
-      --fond: #0f1115; --panneau: #181b22; --panneau2: #20242d; --bord: #2c313c;
-      --texte: #eef0f4; --doux: #9aa1ae; --accent: #3fb6a8; --accent-fonce: #2a8d82;
-      --attente: #e0a43a; --envoye: #5b8def; --pret: #49c46b; --alerte: #e5534b;
+      --fond: #0c0c0d; --surface: #141416; --surface-2: #1b1b1e; --surface-3: #242428; --ligne: #2a2a2e;
+      --texte: #ededeb; --doux: #8d8d92; --tres-doux: #5e5e63;
+      --alerte: #e5484d; --attente: #d6a34a; --pret: #4fae6a;
+      --rayon: 6px;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body { margin: 0; background: var(--fond); color: var(--texte); font: 15px/1.45 -apple-system, system-ui, "Segoe UI", sans-serif; }
-    button { font: inherit; color: inherit; border: 0; cursor: pointer; }
-    input, select { font: inherit; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte);
+      font: 14px/1.4 "Inter", "SF Pro Text", -apple-system, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+    button:disabled { cursor: default; opacity: .35; }
+    input { font: inherit; color: var(--texte); }
+    .num { font-variant-numeric: tabular-nums; }
 
-    /* En-tête et onglets */
-    header { position: sticky; top: 0; z-index: 5; background: var(--panneau); border-bottom: 1px solid var(--bord); padding: env(safe-area-inset-top) 0 0; }
-    .barre { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; }
-    .marque { font-weight: 700; letter-spacing: .2px; }
-    .marque span { color: var(--accent); }
-    .horloge { color: var(--doux); font-variant-numeric: tabular-nums; }
-    nav { display: flex; overflow-x: auto; gap: 4px; padding: 0 8px 8px; }
-    nav button { background: transparent; color: var(--doux); padding: 8px 14px; border-radius: 999px; white-space: nowrap; }
-    nav button.actif { background: var(--panneau2); color: var(--texte); }
-    nav .compteur { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--attente); color: #111; font-size: 12px; font-weight: 700; }
+    /* ---------- Boutons ---------- */
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px;
+      border-radius: var(--rayon); background: var(--surface-3); font-weight: 500; white-space: nowrap; }
+    .btn:not(:disabled):active { filter: brightness(1.2); }
+    .btn.principal { background: var(--texte); color: var(--fond); font-weight: 600; }
+    .btn.danger { background: transparent; box-shadow: inset 0 0 0 1px var(--alerte); color: var(--alerte); }
+    .btn.fantome { background: transparent; color: var(--doux); }
+    .btn.petit { height: 32px; padding: 0 12px; font-size: 13px; }
+    .champ { height: 40px; padding: 0 12px; border-radius: var(--rayon); border: 1px solid var(--ligne); background: var(--surface-2); outline: none; min-width: 0; }
+    .champ:focus { border-color: var(--doux); }
 
-    main { padding: 16px; max-width: 920px; margin: 0 auto; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
-    section[hidden] { display: none; }
-    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--doux); margin: 20px 0 10px; }
-    .carte-panneau { background: var(--panneau); border: 1px solid var(--bord); border-radius: 14px; padding: 14px; }
-    .vide { color: var(--doux); text-align: center; padding: 24px 8px; }
+    /* ---------- Barre du haut ---------- */
+    .topbar { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+      padding: env(safe-area-inset-top) 20px 0; min-height: 54px; border-bottom: 1px solid var(--ligne); }
+    .marque { font-weight: 600; letter-spacing: .01em; }
+    .marque small { color: var(--tres-doux); font-weight: 400; margin-left: 8px; }
+    #onglets { display: flex; height: 54px; }
+    #onglets button { position: relative; padding: 0 16px; color: var(--doux); font-weight: 500; }
+    #onglets button.actif { color: var(--texte); }
+    #onglets button.actif::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: -1px; height: 2px; background: var(--texte); }
+    .compteur { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 3px;
+      background: var(--attente); color: #111; font-size: 11px; font-weight: 700; text-align: center; vertical-align: 1px; }
+    .tb-droite { display: flex; justify-content: flex-end; align-items: center; gap: 18px; color: var(--doux); }
+    .bascule { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; user-select: none; }
+    .bascule input { appearance: none; width: 30px; height: 18px; margin: 0; border-radius: 9px; background: var(--surface-3); position: relative; cursor: pointer; transition: background .15s; }
+    .bascule input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--doux); transition: transform .15s, background .15s; }
+    .bascule input:checked { background: var(--texte); }
+    .bascule input:checked::after { transform: translateX(12px); background: var(--fond); }
 
-    /* Service */
-    #btn-parler { width: 100%; height: 34vh; min-height: 180px; border-radius: 22px; background: var(--panneau2); border: 1px solid var(--bord);
-      font-size: 24px; font-weight: 650; user-select: none; -webkit-user-select: none; touch-action: none; }
-    #btn-parler.actif { background: var(--alerte); border-color: var(--alerte); }
-    #statut { text-align: center; color: var(--doux); min-height: 22px; margin: 10px 0; }
+    /* Bandeau : dernier message du service */
+    .bandeau { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 20px; border-bottom: 1px solid var(--ligne);
+      font-size: 13px; color: var(--doux); text-align: left; width: 100%; }
+    .bandeau .texte { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bandeau .lien { color: var(--tres-doux); }
+    .point { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tres-doux); }
+    .p1 .point, .point.p1 { background: var(--alerte); } .p1 .texte { color: var(--alerte); }
+    .p2 .point, .point.p2 { background: var(--attente); } .p2 .texte { color: var(--texte); }
+
+    body > *, .caisse > * { min-width: 0; }
+    main { flex: 1; min-height: 0; overflow: auto; }
+    .page { padding: 24px; max-width: 1200px; margin: 0 auto; }
+    .titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+    .titre h2 { margin: 0; font-size: 18px; font-weight: 600; }
+    .titre span { color: var(--doux); }
+    .vide { color: var(--tres-doux); padding: 32px 0; text-align: center; }
+
+    /* ---------- Service : caisse ---------- */
+    .caisse { display: grid; grid-template-columns: 112px 1fr 384px; height: 100%; }
+    .rail { border-right: 1px solid var(--ligne); overflow-y: auto; padding: 8px 0; }
+    .rail button { display: block; width: 100%; padding: 14px 14px; text-align: left; font-size: 13px; color: var(--doux);
+      border-left: 2px solid transparent; line-height: 1.25; }
+    .rail button.actif { color: var(--texte); background: var(--surface); border-left-color: var(--texte); }
+    .rail .pastille { display: block; width: 14px; height: 3px; border-radius: 2px; margin-bottom: 8px; background: var(--teinte); }
+
+    .zone-produits { overflow-y: auto; padding: 20px; }
+    .tuiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+    .tuile { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 104px;
+      padding: 12px 12px 10px; border-radius: var(--rayon); background: var(--teinte); text-align: left; border: 1px solid rgba(255,255,255,.05);
+      transition: filter .1s, transform .1s; }
+    .tuile:active { filter: brightness(1.18); transform: scale(.985); }
+    .tuile .nom { font-weight: 550; font-size: 14px; line-height: 1.25; }
+    .tuile .pied { display: flex; justify-content: space-between; font-size: 11.5px; color: rgba(255,255,255,.5); }
+    .tuile .pied b { color: rgba(255,255,255,.85); font-weight: 500; }
+    .tuile .formats { display: block; font-size: 11.5px; color: rgba(255,255,255,.5); margin-top: 2px; font-weight: 400; }
+    .tuile .etiquette { align-self: flex-start; margin-bottom: -4px; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+      padding: 2px 6px; border-radius: 3px; }
+    .tuile .etiquette.alerte { background: var(--alerte); color: #fff; }
+    .tuile.epuise { background: var(--surface); border-color: var(--ligne); color: var(--tres-doux); }
+    .tuile.epuise .pied, .tuile.epuise .pied b { color: var(--tres-doux); }
+    .tuile.epuise .etiquette { background: var(--surface-3); color: var(--doux); }
+
+    /* Ticket de la table */
+    .panneau-ticket { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ligne); background: var(--surface); }
+    .pt-tete { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; height: 56px; border-bottom: 1px solid var(--ligne); }
+    #choix-table { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; height: 40px; }
+    #choix-table svg { color: var(--doux); }
+    .pt-meta { color: var(--doux); font-size: 13px; padding-right: 8px; }
+    .pt-allergies { flex: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--ligne);
+      color: var(--alerte); font-size: 13px; font-weight: 500; }
+    .pt-allergies .tag { padding: 2px 8px; border-radius: 3px; background: rgba(229,72,77,.14); }
+    .pt-corps { flex: 1; min-height: 0; overflow-y: auto; }
+    .groupe { padding: 14px 16px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tres-doux); }
+    .tl { display: grid; grid-template-columns: 22px 1fr auto 28px; gap: 10px; align-items: start; padding: 8px 8px 8px 16px; }
+    .tl .q { color: var(--doux); }
+    .tl .nom { font-weight: 500; }
+    .tl .detail { color: var(--doux); font-size: 12.5px; margin-top: 1px; }
+    .tl .detail.alerte { color: var(--alerte); font-weight: 500; }
+    .tl .detail.attente { color: var(--attente); }
+    .tl .prix { color: var(--texte); }
+    .tl.envoye .nom, .tl.envoye .prix { color: var(--doux); }
+    .tl.alerte { box-shadow: inset 2px 0 0 var(--alerte); }
+    .tl button.suppr { width: 28px; height: 22px; display: flex; align-items: center; justify-content: center; color: var(--tres-doux); border-radius: 4px; }
+    .tl button.suppr:hover { color: var(--texte); background: var(--surface-3); }
+    .tl button.preciser { color: var(--attente); text-decoration: underline; text-underline-offset: 2px; font-size: 12.5px; }
+    .pt-vide { padding: 40px 24px; text-align: center; color: var(--tres-doux); }
+    .pt-total { flex: none; display: flex; justify-content: space-between; align-items: baseline; padding: 14px 16px; border-top: 1px solid var(--ligne); }
+    .pt-total span { color: var(--doux); font-size: 12.5px; }
+    .pt-total strong { font-size: 20px; font-weight: 600; }
+    .pt-actions { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1px; background: var(--ligne); border-top: 1px solid var(--ligne); }
+    .pt-actions button { height: 54px; background: var(--surface-2); font-weight: 500; }
+    .pt-actions button:not(:disabled):active { background: var(--surface-3); }
+    .pt-actions button.principal { background: var(--texte); color: var(--fond); font-weight: 600; }
+    .pt-actions button.danger { color: var(--alerte); }
+    .pt-voix { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--ligne); background: var(--fond); }
     .clavier { display: flex; gap: 8px; }
-    .clavier input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--bord); background: var(--panneau2); color: var(--texte); }
-    .btn { background: var(--panneau2); border: 1px solid var(--bord); padding: 10px 14px; border-radius: 12px; }
-    .btn.principal { background: var(--accent); border-color: var(--accent); color: #062420; font-weight: 650; }
-    .btn.danger { background: transparent; border-color: var(--alerte); color: var(--alerte); }
-    .btn.petit { padding: 6px 10px; font-size: 13px; }
-    .messages { list-style: none; margin: 0; padding: 0; }
-    .messages li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--bord); }
-    .messages li:last-child { border-bottom: 0; }
-    .messages .heure { color: var(--doux); font-variant-numeric: tabular-nums; flex: none; }
-    .messages .p1 { color: var(--alerte); font-weight: 650; }
-    .messages .p2 { color: var(--attente); }
-    .messages .entendu { color: var(--doux); font-style: italic; }
+    .clavier .champ { flex: 1; }
+    #btn-parler { display: flex; align-items: center; justify-content: center; gap: 10px; height: 68px; border-radius: var(--rayon);
+      background: var(--surface-3); font-size: 15px; font-weight: 600; user-select: none; -webkit-user-select: none; touch-action: none; transition: background .12s; }
+    #btn-parler.actif { background: var(--alerte); color: #fff; }
+    #statut { margin: 0; text-align: center; color: var(--tres-doux); font-size: 12px; min-height: 16px; }
 
-    /* Salle */
-    .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-    .table { text-align: left; background: var(--panneau); border: 1px solid var(--bord); border-left: 5px solid var(--envoye); border-radius: 12px; padding: 12px; min-height: 96px; }
-    .table.attente { border-left-color: var(--attente); }
-    .table.alerte { border-left-color: var(--alerte); }
-    .table .num { font-size: 22px; font-weight: 700; }
-    .table .info { color: var(--doux); font-size: 13px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-    .badge { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--panneau2); color: var(--doux); }
-    .badge.alerte { background: var(--alerte); color: #fff; }
-    .badge.attente { background: var(--attente); color: #111; }
-    .detail { margin-top: 14px; }
-    .ligne { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--bord); }
-    .ligne:last-child { border-bottom: 0; }
-    .ligne .mod { color: var(--doux); font-size: 13px; }
-    .ligne.alerte .nom { color: var(--alerte); font-weight: 650; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    /* ---------- Salle ---------- */
+    .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
+    .carte-table { display: flex; flex-direction: column; gap: 10px; min-height: 128px; padding: 14px; text-align: left; border-radius: var(--rayon);
+      background: var(--surface); border: 1px solid var(--ligne); }
+    .carte-table:hover { border-color: var(--tres-doux); }
+    .carte-table .haut { display: flex; justify-content: space-between; align-items: baseline; }
+    .carte-table .numero { font-size: 26px; font-weight: 600; line-height: 1; }
+    .carte-table .info { color: var(--doux); font-size: 12.5px; }
+    .carte-table .bas { margin-top: auto; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+    .etat { display: flex; align-items: center; gap: 8px; color: var(--doux); }
+    .etat.attente { color: var(--attente); } .etat.attente .point { background: var(--attente); }
+    .etat.alerte { color: var(--alerte); } .etat.alerte .point { background: var(--alerte); }
+    .etat.ok .point { background: var(--pret); }
 
-    /* Bar et cuisine */
-    .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-    .ticket { background: var(--panneau); border: 1px solid var(--bord); border-top: 5px solid var(--attente); border-radius: 12px; padding: 12px; }
-    .ticket.pret { border-top-color: var(--pret); opacity: .6; }
-    .ticket .entete { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px; }
-    .ticket .entete span { color: var(--doux); font-weight: 400; font-variant-numeric: tabular-nums; }
-    .ticket ul { margin: 0 0 10px; padding-left: 18px; }
+    /* ---------- Bar / cuisine ---------- */
+    .bons { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; align-items: start; }
+    .bon { display: flex; flex-direction: column; border-radius: var(--rayon); background: var(--surface); border: 1px solid var(--ligne); overflow: hidden; }
+    .bon header { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-bottom: 1px solid var(--ligne); }
+    .bon header strong { font-size: 16px; }
+    .bon header span { color: var(--doux); font-size: 12.5px; }
+    .bon header span.tard { color: var(--attente); }
+    .bon ul { list-style: none; margin: 0; padding: 8px 0; }
+    .bon li { display: grid; grid-template-columns: 26px 1fr; gap: 6px; padding: 5px 14px; }
+    .bon li .q { font-weight: 600; }
+    .bon li .detail { display: block; color: var(--doux); font-size: 12.5px; }
+    .bon li .detail.alerte { color: var(--alerte); font-weight: 600; }
+    .bon .pret-btn { height: 48px; border-top: 1px solid var(--ligne); font-weight: 600; background: var(--surface-2); }
+    .bon .pret-btn:active { background: var(--pret); color: #08130b; }
+    .bon .pret-le { padding: 12px 14px; border-top: 1px solid var(--ligne); color: var(--pret); font-size: 12.5px; }
+    .bon.pret { opacity: .5; }
 
-    /* Carte */
-    .produits { width: 100%; border-collapse: collapse; }
-    .produits td, .produits th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--bord); }
-    .produits th { color: var(--doux); font-weight: 500; font-size: 13px; }
-    .produits tr.epuise td { color: var(--doux); text-decoration: line-through; }
-    .produits tr.epuise td:last-child { text-decoration: none; }
-    .erreurs { color: var(--attente); font-size: 13px; }
+    /* ---------- Carte ---------- */
+    .bloc { border-radius: var(--rayon); background: var(--surface); border: 1px solid var(--ligne); padding: 18px; margin-bottom: 24px; }
+    .bloc p { margin: 0 0 14px; color: var(--doux); }
+    .bloc .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .erreurs { color: var(--attente); font-size: 13px; margin: 12px 0 0 !important; }
+    .erreurs:empty { display: none; }
+    .liste-produits { width: 100%; border-collapse: collapse; }
+    .liste-produits th { text-align: left; font-weight: 500; font-size: 12px; color: var(--tres-doux); padding: 0 12px 10px; border-bottom: 1px solid var(--ligne); }
+    .liste-produits td { padding: 12px; border-bottom: 1px solid var(--ligne); vertical-align: middle; }
+    .liste-produits td.droite, .liste-produits th.droite { text-align: right; }
+    .liste-produits .ref { color: var(--tres-doux); font-size: 12px; }
+    .liste-produits .doux { color: var(--doux); }
+    .liste-produits tr.epuise td:not(:last-child) { color: var(--tres-doux); }
+    .liste-produits tr.epuise .nom { text-decoration: line-through; }
 
-    /* Écran de départ */
-    #depart { position: fixed; inset: 0; z-index: 10; background: var(--fond); display: flex; align-items: center; justify-content: center; padding: 24px; }
-    #depart[hidden] { display: none; }
-    #depart .boite { width: 100%; max-width: 380px; }
-    #depart h1 { font-size: 26px; margin: 0 0 6px; }
-    #depart p { color: var(--doux); margin: 0 0 20px; }
-    #depart input { width: 100%; padding: 14px; border-radius: 12px; border: 1px solid var(--bord); background: var(--panneau2); color: var(--texte); margin: 8px 0 14px; font-size: 17px; }
-    #depart .btn { width: 100%; padding: 15px; font-size: 17px; }
+    /* ---------- Fenêtres ---------- */
+    dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--ligne); border-radius: 10px; background: var(--surface); color: var(--texte); }
+    dialog::backdrop { background: rgba(0,0,0,.6); }
+    .dlg-tete { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--ligne); }
+    .dlg-tete h3 { margin: 0; font-size: 16px; font-weight: 600; }
+    .dlg-corps { padding: 18px; }
+    .dlg-label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tres-doux); margin: 0 0 10px; }
+    .choix { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-bottom: 20px; }
+    .choix button { height: 56px; border-radius: var(--rayon); background: var(--surface-3); font-weight: 600; font-size: 16px; }
+    .choix button.actif { background: var(--texte); color: var(--fond); }
+    .choix.larges { grid-template-columns: 1fr 1fr; }
+    .ouvrir { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+    .journal { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+    .journal li { display: grid; grid-template-columns: 44px 10px 1fr; gap: 8px; align-items: baseline; padding: 9px 18px; border-bottom: 1px solid var(--ligne); font-size: 13px; }
+    .journal .heure { color: var(--tres-doux); }
+    .journal .point { align-self: center; }
+    .journal .entendu { color: var(--doux); }
+    .journal .p1 { color: var(--alerte); font-weight: 500; }
+
+    /* ---------- Écran de départ ---------- */
+    #depart { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--fond); }
+    #depart .boite { width: 100%; max-width: 360px; }
+    #depart h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+    #depart .sous { color: var(--doux); margin: 0 0 36px; }
+    #depart label { display: block; font-size: 12px; color: var(--doux); margin-bottom: 8px; }
+    #depart .champ { width: 100%; height: 48px; font-size: 16px; margin-bottom: 12px; }
+    #depart .btn { width: 100%; height: 48px; }
+
+    /* ---------- Tablette portrait et téléphone ---------- */
+    @media (max-width: 1180px) { .caisse { grid-template-columns: 96px 1fr 340px; } }
+    @media (max-width: 860px) {
+      body { height: auto; min-height: 100dvh; overflow: auto; }
+      main { overflow: visible; }
+      .topbar { grid-template-columns: 1fr auto; padding-left: 16px; padding-right: 16px; }
+      .marque small { display: none; }
+      body { overflow-x: hidden; }
+      .topbar > * { min-width: 0; }
+      .bascule { font-size: 0; gap: 0; }
+      #onglets { grid-column: 1 / -1; grid-row: 2; min-width: 0; height: 44px; overflow-x: auto; margin: 0 -16px; padding: 0 4px; }
+      #onglets button { padding: 0 12px; }
+      .bandeau { padding: 0 16px; }
+      .page { padding: 16px; }
+      .caisse { display: flex; flex-direction: column; height: auto; }
+      .panneau-ticket { order: -1; border-left: 0; border-bottom: 1px solid var(--ligne); }
+      .pt-corps { max-height: 36vh; }
+      .rail { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--ligne); padding: 0; }
+      .rail button { width: auto; flex: none; padding: 12px 14px; border-left: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+      .rail button.actif { border-bottom-color: var(--texte); background: transparent; }
+      .rail .pastille { display: none; }
+      .zone-produits { padding: 12px; }
+      .tuiles { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+      .tuile { min-height: 92px; }
+      .liste-produits .masquable { display: none; }
+    }
   </style>
 </head>
 <body>
   <div id="depart">
     <div class="boite">
-      <h1>Assistant de <span style="color:var(--accent)">salle</span></h1>
-      <p>Démo – jours 1 et 2</p>
+      <h1>Assistant de salle</h1>
+      <p class="sous">Démo · jours 1 et 2</p>
       <label for="code">Code d'accès</label>
-      <input id="code" type="password" autocomplete="off">
+      <input id="code" class="champ" type="password" autocomplete="off">
       <button id="btn-start" class="btn principal">Commencer le service</button>
-      <p id="erreur-depart" class="erreurs" style="margin-top:12px"></p>
+      <p id="erreur-depart" class="erreurs"></p>
     </div>
   </div>
 
-  <header>
-    <div class="barre">
-      <div class="marque">Assistant de <span>salle</span></div>
-      <div class="horloge" id="horloge"></div>
-    </div>
+  <header class="topbar">
+    <div class="marque">Assistant de salle<small>Service du jour</small></div>
     <nav id="onglets">
       <button data-vue="service" class="actif">Service</button>
       <button data-vue="salle">Salle</button>
@@ -123,54 +259,107 @@
       <button data-vue="cuisine">Cuisine</button>
       <button data-vue="carte">Carte</button>
     </nav>
+    <div class="tb-droite">
+      <label class="bascule"><input type="checkbox" id="voix" checked> Oreillette</label>
+      <span id="horloge" class="num"></span>
+    </div>
   </header>
 
+  <button class="bandeau" id="bandeau" type="button"></button>
+
   <main>
-    <section id="vue-service">
-      <button id="btn-parler">Maintenir pour parler</button>
-      <p id="statut">Prêt</p>
-      <form class="clavier" id="form-clavier">
-        <input id="saisie" placeholder="Ou tapez une phrase : « table 52, 4 personnes »" autocomplete="off">
-        <button class="btn principal" type="submit">OK</button>
-      </form>
-      <label style="display:block;margin-top:12px;color:var(--doux)">
-        <input type="checkbox" id="voix" checked> Réponses à voix haute (oreillette)
-      </label>
-      <h2>Fil du service</h2>
-      <div class="carte-panneau"><ul class="messages" id="fil"></ul></div>
+    <!-- Service : catégories / produits / ticket -->
+    <section id="vue-service" class="caisse">
+      <aside class="rail" id="rail"></aside>
+      <div class="zone-produits">
+        <div class="titre"><h2 id="titre-categorie">Carte</h2><span id="nb-categorie"></span></div>
+        <div class="tuiles" id="tuiles"></div>
+      </div>
+      <aside class="panneau-ticket">
+        <div class="pt-tete">
+          <button id="choix-table" type="button"><span id="nom-table">Choisir une table</span>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <span class="pt-meta num" id="meta-table"></span>
+        </div>
+        <div class="pt-allergies" id="allergies-table" hidden></div>
+        <div class="pt-corps" id="lignes-table"></div>
+        <div class="pt-total"><span id="detail-total"></span><strong class="num" id="total-table">0,00 €</strong></div>
+        <div class="pt-actions" id="actions-table"></div>
+        <div class="pt-voix">
+          <form class="clavier" id="form-clavier">
+            <input id="saisie" class="champ" placeholder="Taper une phrase : « table 52, 4 personnes »" autocomplete="off">
+            <button class="btn" type="submit">OK</button>
+          </form>
+          <button id="btn-parler" type="button">
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <rect x="6" y="1.75" width="6" height="9.5" rx="3"/><path d="M3.5 8.5a5.5 5.5 0 0 0 11 0M9 14v2.25"/>
+            </svg>
+            <span id="libelle-parler">Maintenir pour parler</span>
+          </button>
+          <p id="statut">Prêt</p>
+        </div>
+      </aside>
     </section>
 
-    <section id="vue-salle" hidden>
-      <h2>Tables ouvertes</h2>
-      <div class="grille" id="grille-tables"></div>
-      <div class="detail carte-panneau" id="detail-table" hidden></div>
+    <section id="vue-salle" class="page" hidden>
+      <div class="titre"><h2>Salle</h2><span id="resume-salle"></span></div>
+      <div class="tables" id="grille-tables"></div>
     </section>
 
-    <section id="vue-bar" hidden>
-      <h2>Bons du bar</h2>
-      <div class="tickets" id="tickets-bar"></div>
+    <section id="vue-bar" class="page" hidden>
+      <div class="titre"><h2>Bar</h2><span id="resume-bar"></span></div>
+      <div class="bons" id="tickets-bar"></div>
     </section>
 
-    <section id="vue-cuisine" hidden>
-      <h2>Bons de la cuisine</h2>
-      <div class="tickets" id="tickets-cuisine"></div>
+    <section id="vue-cuisine" class="page" hidden>
+      <div class="titre"><h2>Cuisine</h2><span id="resume-cuisine"></span></div>
+      <div class="bons" id="tickets-cuisine"></div>
     </section>
 
-    <section id="vue-carte" hidden>
-      <h2>Importer la carte</h2>
-      <div class="carte-panneau">
-        <p style="margin-top:0;color:var(--doux)">Fichier CSV : id ; nom ; categorie ; prix ; destination ; allergenes ; formats</p>
-        <div class="actions" style="margin-top:0">
-          <label class="btn principal">Choisir un fichier CSV<input id="fichier-csv" type="file" accept=".csv,text/csv" hidden></label>
+    <section id="vue-carte" class="page" hidden>
+      <div class="titre"><h2>Carte</h2><span id="nb-produits"></span></div>
+      <div class="bloc">
+        <p>Fichier CSV : id ; nom ; categorie ; prix ; destination ; allergenes ; formats</p>
+        <div class="actions">
+          <label class="btn principal">Importer un fichier CSV<input id="fichier-csv" type="file" accept=".csv,text/csv" hidden></label>
           <button class="btn" id="btn-exemple">Charger la carte d'exemple</button>
-          <button class="btn danger" id="btn-reinit">Nouveau service (tout effacer)</button>
+          <button class="btn danger" id="btn-reinit">Nouveau service</button>
         </div>
         <p class="erreurs" id="erreurs-csv"></p>
       </div>
-      <h2>Produits <span id="nb-produits"></span></h2>
-      <div class="carte-panneau" style="overflow-x:auto"><table class="produits" id="table-produits"></table></div>
+      <table class="liste-produits" id="table-produits"></table>
     </section>
   </main>
+
+  <!-- Choix ou ouverture d'une table -->
+  <dialog id="dlg-table">
+    <div class="dlg-tete"><h3>Table</h3><button class="btn fantome petit" data-fermer-dlg>Fermer</button></div>
+    <div class="dlg-corps">
+      <div id="dlg-tables-bloc">
+        <p class="dlg-label">Tables ouvertes</p>
+        <div class="choix" id="dlg-tables"></div>
+      </div>
+      <p class="dlg-label">Ouvrir une table</p>
+      <form class="ouvrir" id="form-ouvrir">
+        <input class="champ" id="nv-numero" inputmode="numeric" placeholder="Numéro" autocomplete="off" required>
+        <input class="champ" id="nv-couverts" inputmode="numeric" placeholder="Couverts" autocomplete="off">
+        <button class="btn principal" type="submit">Ouvrir</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Choix du format (bouteille / verre) -->
+  <dialog id="dlg-format">
+    <div class="dlg-tete"><h3 id="dlg-format-titre"></h3><button class="btn fantome petit" data-fermer-dlg>Annuler</button></div>
+    <div class="dlg-corps"><div class="choix larges" id="dlg-formats" style="margin:0"></div></div>
+  </dialog>
+
+  <!-- Journal du service -->
+  <dialog id="dlg-journal">
+    <div class="dlg-tete"><h3>Journal du service</h3><button class="btn fantome petit" data-fermer-dlg>Fermer</button></div>
+    <ul class="journal" id="fil"></ul>
+  </dialog>
 
   <script type="module" src="app.js"></script>
 </body>
