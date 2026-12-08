@@ -438,4 +438,19 @@ await test("vocabulaire du restaurant : transmis à l'IA comme données, nettoy�
   commun.viderCompteurs();
 });
 
+await test("bouton − : retire un seul exemplaire, jamais un article déjà envoyé", () => {
+  let e = etatInitial(produits);
+  e = appliquerActions(e, [{ type: "commande", table: "6", lignes: [{ produit_id: "BAR-003", quantite: 2 }] }, { type: "envoyer", table: "6" }, { type: "commande", table: "6", lignes: [{ produit_id: "BAR-003", quantite: 3 }] }]).etat;
+  let r = appliquerActions(e, [{ type: "annuler", table: "6", produit_id: "BAR-003", unite: true }]);
+  assert.equal(r.etat.tables["6"].enAttente[0].quantite, 2);
+  assert.equal(r.messages[0].texte, "Retiré : 1 Café, table 6.");
+  r = appliquerActions(r.etat, [{ type: "annuler", table: "6", produit_id: "BAR-003", unite: true }, { type: "annuler", table: "6", produit_id: "BAR-003", unite: true }]);
+  assert.equal(r.etat.tables["6"].enAttente.length, 0);
+  r = appliquerActions(r.etat, [{ type: "annuler", table: "6", produit_id: "BAR-003", unite: true }]);
+  assert.match(r.messages[0].texte, /rien à retirer avant l'envoi/);
+  assert.equal(r.etat.tables["6"].envoyees[0].quantite, 2, "les articles envoyés ne bougent pas");
+  // Le champ « unite » ne peut pas venir de l'IA : nettoyer() ne le garde pas
+  assert.equal(nettoyer([{ type: "annuler", table: "6", produit_id: "BAR-003", unite: true }])[0].unite, undefined);
+});
+
 console.log(`\n${ok} tests réussis`);

@@ -17,6 +17,8 @@ const heure = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digi
 const montant = (n) => (n == null ? "" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
+const ICONE_MOINS = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+const ICONE_PLUS = `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v7M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 const ICONE_X = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 // Teintes sourdes, une par catégorie, dans l'ordre de la carte : classes .t0 à .t9 de styles.css
 const NB_TEINTES = 10;
@@ -33,6 +35,8 @@ let securite = lire("securite", []);              // journal de sécurité (conn
 let verrous = lire("verrous", {});                // échecs de code PIN, par compte
 let tableCourante = lire("tableCourante", null);  // table affichée dans le ticket
 let categorieActive = lire("categorie", null);
+// Produits en liste (téléphone) ou en tuiles (tablette) : choix gardé sur l'appareil
+let affichage = lire("affichage", null) || (matchMedia("(max-width: 860px)").matches ? "liste" : "tuiles");
 let moi = null;                                   // compte connecté (jamais gardé après rechargement)
 let vueActive = "service";
 let produitEnSuspens = null;                      // produit touché avant d'avoir choisi une table
@@ -111,6 +115,7 @@ async function traiterPhrase(texte, origine = "voix") {
   texte = texte.trim().slice(0, 500);
   if (!texte) return;
   ajouterAuFil({ type: "entendu", texte: `${origine === "voix" ? "Entendu" : "Tapé"} : « ${texte} »` });
+  $("derniere-phrase").textContent = `« ${texte} »`;
   if (!etat.produits.length) {
     annoncer([{ priorite: 2, texte: "Aucune carte chargée. Importez la carte dans l'onglet Carte.", categorie: "systeme" }]);
     return;
@@ -164,7 +169,10 @@ function parler(texte) {
   speechSynthesis.speak(u);
 }
 
-function statut(texte) { $("statut").textContent = texte; }
+function statut(texte) {
+  $("statut").textContent = texte;
+  $("statut").classList.toggle("ok", texte.startsWith("Compris"));
+}
 
 // Toute action faite à la main passe aussi par le contrôle des droits
 function appliquerEtAnnoncer(actions, options = { manuel: true }) {
@@ -252,7 +260,7 @@ function rendreCaisse() {
   const cats = categories();
   if (!cats.includes(categorieActive)) categorieActive = cats[0] || null;
   $("rail").innerHTML = cats.map((c) =>
-    `<button data-categorie="${esc(c)}" class="${teinte(c)} ${c === categorieActive ? "actif" : ""}"><span class="pastille"></span>${esc(c)}</button>`
+    `<button data-categorie="${esc(c)}" class="${teinte(c)} ${c === categorieActive ? "actif" : ""}"><span class="pastille"></span>${esc(c)}${c === categorieActive ? ` <span class="nb num">(${etat.produits.filter((p) => p.categorie === c).length})</span>` : ""}</button>`
   ).join("");
 
   if (!etat.produits.length) {
@@ -262,21 +270,49 @@ function rendreCaisse() {
     return;
   }
 
-  const allergies = table()?.allergies || [];
+  const t = table();
+  const allergies = t?.allergies || [];
   const produits = etat.produits.filter((p) => p.categorie === categorieActive);
   $("titre-categorie").textContent = categorieActive;
   $("nb-categorie").textContent = pluriel(produits.length, "produit");
+  $("tuiles").classList.toggle("en-liste", affichage === "liste");
+  $("bascule-vue").querySelectorAll("button").forEach((b) => b.classList.toggle("actif", b.dataset.affichage === affichage));
+  // Quantité encore à envoyer, par produit, pour la table affichée (boutons − et +)
+  const enAttente = (id) => (t ? t.enAttente.filter((l) => l.produitId === id).reduce((s, l) => s + l.quantite, 0) : 0);
+  const peutAjouter = autorise("commander");
+  const peutRetirer = autorise("annuler");
+
   $("tuiles").innerHTML = produits.map((p) => {
     const epuise = etat.epuises.includes(p.id);
     const conflit = p.allergenes.filter((a) => allergies.includes(a));
     const etiquette = epuise
       ? `<span class="etiquette">Épuisé</span>`
       : conflit.length ? `<span class="etiquette alerte">${esc(conflit.join(", "))}</span>` : "";
-    return `<button class="tuile ${teinte(p.categorie)} ${epuise ? "epuise" : ""}" data-produit="${esc(p.id)}">
+    const q = enAttente(p.id);
+    const prix = p.prix != null ? `${montant(p.prix)} €` : "";
+    const pas = `<span class="pas">
+        ${peutRetirer ? `<button type="button" data-moins="${esc(p.id)}" aria-label="Retirer un ${esc(p.nom)}">${ICONE_MOINS}</button>` : ""}
+        <span class="num">${q}</span>
+        ${peutAjouter ? `<button type="button" data-plus="${esc(p.id)}" aria-label="Ajouter un ${esc(p.nom)}">${ICONE_PLUS}</button>` : ""}
+      </span>`;
+    const formats = p.formats.length > 1 ? `<span class="formats">${esc(p.formats.join(" · "))}</span>` : "";
+    // Une div (et non un bouton) : elle contient les boutons − et +, et un bouton ne peut pas en contenir d'autres
+    const attributs = `class="tuile ${teinte(p.categorie)} ${epuise ? "epuise" : ""} ${q ? "choisi" : ""}" data-produit="${esc(p.id)}" role="button" tabindex="0"`;
+    if (affichage === "liste") {
+      return `<div ${attributs}>
+        <span class="lp-texte">
+          <span class="nom">${esc(p.nom)}${etiquette}</span>
+          <span class="pied num">${esc(p.id)}${q && prix ? `<i>|</i><b>${prix}</b>` : ""}${formats}</span>
+        </span>
+        <span class="lp-fin">${q ? pas : `<b class="num">${prix}</b>`}</span>
+      </div>`;
+    }
+    return `<div ${attributs}>
       ${etiquette}
-      <span class="nom">${esc(p.nom)}${p.formats.length > 1 ? `<span class="formats">${esc(p.formats.join(" · "))}</span>` : ""}</span>
+      ${q ? `<span class="badge num">${q}</span>` : ""}
+      <span class="nom">${esc(p.nom)}${formats}</span>
       <span class="pied num"><span>${esc(p.id)}</span><b>${montant(p.prix)}</b></span>
-    </button>`;
+    </div>`;
   }).join("");
 }
 
@@ -319,19 +355,21 @@ function rendreTicket() {
 
   const zoneActions = $("actions-table");
   if (!t) {
-    $("lignes-table").innerHTML = `<div class="pt-vide">Aucune table sélectionnée.<br>Touchez « Choisir une table » ou dites « table 52, 4 personnes ».</div>`;
-    $("detail-total").textContent = "";
+    $("lignes-table").innerHTML = `<div class="pt-vide"><b>Aucune table sélectionnée</b><span>Touchez ou dites : « Table 52, 4 personnes »</span></div>`;
+    $("detail-total").textContent = "Touchez ou dites : « Table 52, 4 personnes »";
+    $("btn-ouvrir-table").hidden = !autorise("commander");
     $("total-table").textContent = montant(0) + " €";
     zoneActions.innerHTML = autorise("commander") ? `<button class="principal" data-ouvrir>Ouvrir une table</button>` : "";
     zoneActions.hidden = !zoneActions.innerHTML;
     return;
   }
 
+  $("btn-ouvrir-table").hidden = true;
   const toutes = [...t.enAttente, ...t.envoyees];
   $("lignes-table").innerHTML = toutes.length
     ? (t.enAttente.length ? `<div class="groupe">À envoyer</div>${grouper(t.enAttente).map((g) => ligneHTML(g, false)).join("")}` : "") +
       (t.envoyees.length ? `<div class="groupe">Envoyé</div>${grouper(t.envoyees).map((g) => ligneHTML(g, true)).join("")}` : "")
-    : `<div class="pt-vide">Pas encore de commande.<br>Touchez un produit ou parlez.</div>`;
+    : `<div class="pt-vide"><b>Pas encore de commande</b><span>Touchez un produit ou parlez.</span></div>`;
 
   const articles = toutes.reduce((s, l) => s + l.quantite, 0);
   const total = toutes.reduce((s, l) => s + (produit(l.produitId)?.prix || 0) * l.quantite, 0);
@@ -682,8 +720,37 @@ $("rail").addEventListener("click", (e) => {
 });
 
 $("tuiles").addEventListener("click", (e) => {
+  const moins = e.target.closest("[data-moins]");
+  if (moins) {
+    if (!autorise("annuler")) { refuser("annuler"); return; }
+    appliquerEtAnnoncer([{ type: "annuler", table: tableCourante, produit_id: moins.dataset.moins, unite: true }]);
+    return;
+  }
+  const plus = e.target.closest("[data-plus]");
+  if (plus) { ajouterProduit(produit(plus.dataset.plus)); return; }
   const b = e.target.closest("[data-produit]");
   if (b) ajouterProduit(produit(b.dataset.produit));
+});
+// Les produits sont des div : Entrée et Espace doivent marcher comme sur un bouton
+$("tuiles").addEventListener("keydown", (e) => {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-produit]")) { e.preventDefault(); e.target.click(); }
+});
+
+$("bascule-vue").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-affichage]");
+  if (!b) return;
+  affichage = b.dataset.affichage === "liste" ? "liste" : "tuiles";
+  ecrire("affichage", affichage);
+  rendreCaisse();
+});
+
+$("btn-ouvrir-table").addEventListener("click", ouvrirChoixTable);
+
+// Bouton clavier du micro : affiche ou masque la saisie au clavier
+$("btn-clavier").addEventListener("click", () => {
+  const ouvert = $("pt-voix").classList.toggle("saisie-ouverte");
+  $("btn-clavier").setAttribute("aria-expanded", String(ouvert));
+  if (ouvert) $("saisie").focus();
 });
 
 function ajouterProduit(p, format) {
@@ -1099,6 +1166,7 @@ async function ouvrirSession(compte) {
   derniereActivite = Date.now();
   $("depart").hidden = true;
   $("nom-utilisateur").textContent = moi.nom;
+  $("initiales").textContent = moi.nom.split(/\s+/).map((m) => m[0] || "").join("").slice(0, 2).toUpperCase();
   $("role-utilisateur").textContent = role()?.nom || "";
   appliquerVues();
   rendre();

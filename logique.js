@@ -247,6 +247,16 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
         if (!t) { dire(2, "Table introuvable pour l'annulation.", "annulation"); break; }
         const p = trouverProduit(etat, a);
         if (!p) { dire(2, "Produit à annuler introuvable.", "annulation"); break; }
+        // Bouton « − » de l'écran : retire UN exemplaire, seulement parmi les articles pas encore envoyés
+        if (a.unite === true) {
+          const j = t.enAttente.findLastIndex((x) => x.produitId === p.id);
+          if (j < 0) { dire(2, `${p.nom} : rien à retirer avant l'envoi, table ${t.numero}.`, "annulation"); break; }
+          if (t.enAttente[j].quantite > 1) t.enAttente[j].quantite -= 1;
+          else t.enAttente.splice(j, 1);
+          dire(3, `Retiré : 1 ${p.nom}, table ${t.numero}.`, "annulation");
+          noter("annulation", `1 ${p.nom}, table ${t.numero}`);
+          break;
+        }
         // Pour une correction, on retire d'abord la ligne la plus récente
         let i = a.silencieux ? t.enAttente.findLastIndex((x) => x.produitId === p.id) : t.enAttente.findIndex((x) => x.produitId === p.id);
         if (i >= 0) t.enAttente.splice(i, 1);

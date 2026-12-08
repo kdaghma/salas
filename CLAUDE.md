@@ -40,5 +40,7 @@ force brute, CSRF, fuite d'informations, etc.). À chaque modification :
   règle.
 - Ne jamais affaiblir la sécurité allergie : pas d'envoi sans confirmation explicite.
 - Les actions destructrices demandent un second appui, jamais `confirm()` (bloquant sur iPhone).
+- Design (refait en 0.7.0 d'après la maquette du directeur) : cartes arrondies, pilules, boutons
+  ronds ; la seule couleur décorative est l'onde du micro en traits fins, sans halo.
 - Design : sombre, sobre, haut de gamme, sans les codes « IA générique » (pas de dégradés, émojis,
   halos ou couleurs vives). Voir `docs/INTERFACE.md`.

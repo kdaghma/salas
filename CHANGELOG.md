@@ -3,6 +3,25 @@
 Chaque modification ajoute une entrée **en haut** de ce fichier, avec ce qui change pour la
 personne qui utilise l'appli, puis les fichiers touchés.
 
+## 0.7.0 · 09/12/2026 · Nouvelle interface, pensée pour le téléphone
+
+- Barre du haut : titre avec « Service du jour » (point vert), onglets en **pilule**, bouton
+  pilule « Oreillette » (barré quand elle est coupée), initiales de la personne connectée sur
+  téléphone.
+- Service, sur téléphone : **carte de la table** en haut (« Choisir une table », « + Ouvrir une
+  table »), catégories en onglets soulignés avec le nombre de produits, **produits en liste** avec
+  le prix à droite.
+- **Compteur − 1 +** sur un produit déjà noté : « − » retire un seul exemplaire pas encore envoyé,
+  « + » en ajoute un.
+- Sélecteur **Tuiles / Liste** pour l'affichage des produits.
+- En bas de l'écran du téléphone, toujours visibles : le **total** et ses boutons, puis le **dock
+  du micro** (gros bouton rond au centre d'une onde fine, statut « Compris en … ms », dernière
+  phrase entendue, bouton rond du clavier).
+- Le même style s'applique à la version tablette et PC.
+- 1 nouveau test (34 au total).
+- Fichiers : `index.html`, `styles.css`, `app.js`, `logique.js`, `tests/test.mjs`,
+  `docs/INTERFACE.md`, `docs/ACTIONS.md`, `CLAUDE.md`, `package.json`.
+
 ## 0.6.0 · 09/12/2026 · Addition, statistiques, code de secours et sécurité renforcée
 
 **Service**

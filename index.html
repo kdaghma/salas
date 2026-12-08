@@ -94,7 +94,7 @@
   </div>
 
   <header class="topbar">
-    <div class="marque">Assistant de salle<small>Service du jour</small></div>
+    <div class="marque"><b>Assistant de salle</b><small><span class="pastille-service"></span>Service du jour</small></div>
     <nav id="onglets">
       <button data-vue="service" class="actif">Service</button>
       <button data-vue="salle">Salle</button>
@@ -104,9 +104,14 @@
       <button data-vue="equipe">Équipe</button>
     </nav>
     <div class="tb-droite">
-      <label class="bascule"><input type="checkbox" id="voix" checked> Oreillette</label>
+      <label class="oreillette" title="Faire parler l'oreillette">
+        <input type="checkbox" id="voix" checked>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 10V8a5.5 5.5 0 0 1 11 0v2"/><rect x="2" y="9.5" width="3" height="4.5" rx="1.2"/><rect x="11" y="9.5" width="3" height="4.5" rx="1.2"/></svg>
+        <span>Oreillette</span>
+      </label>
       <span id="horloge" class="num"></span>
       <button class="utilisateur" id="utilisateur" type="button" title="Verrouiller et changer d'utilisateur">
+        <i class="initiales" id="initiales" aria-hidden="true"></i>
         <span><b id="nom-utilisateur"></b><small id="role-utilisateur"></small></span>
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="6" width="9" height="6.5" rx="1.5"/><path d="M4.5 6V4.5a2.5 2.5 0 0 1 5 0V6"/></svg>
       </button>
@@ -120,32 +125,68 @@
     <section id="vue-service" class="caisse">
       <aside class="rail" id="rail"></aside>
       <div class="zone-produits">
-        <div class="titre"><h2 id="titre-categorie">Carte</h2><span id="nb-categorie"></span></div>
+        <div class="titre">
+          <div class="titre-cat"><h2 id="titre-categorie">Carte</h2><span id="nb-categorie"></span></div>
+          <div class="bascule-vue" id="bascule-vue" role="group" aria-label="Affichage des produits">
+            <button type="button" data-affichage="tuiles" aria-label="Tuiles"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><rect x="2" y="2.5" width="12" height="4.5" rx="1.2"/><rect x="2" y="9" width="12" height="4.5" rx="1.2"/></svg></button>
+            <button type="button" data-affichage="liste" aria-label="Liste"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.5" cy="4" r=".6" fill="currentColor"/><circle cx="2.5" cy="8" r=".6" fill="currentColor"/><circle cx="2.5" cy="12" r=".6" fill="currentColor"/></svg></button>
+          </div>
+        </div>
         <div class="tuiles" id="tuiles"></div>
       </div>
       <aside class="panneau-ticket">
-        <div class="pt-tete">
-          <button id="choix-table" type="button"><span id="nom-table">Choisir une table</span>
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <span class="pt-meta num" id="meta-table"></span>
+        <!-- Carte de la table : sélection, allergies, lignes -->
+        <div class="pt-carte">
+          <div class="pt-tete">
+            <button id="choix-table" type="button"><span id="nom-table">Choisir une table</span>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <span class="pt-meta num" id="meta-table"></span>
+            <button class="btn-contour" id="btn-ouvrir-table" type="button">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 1.5v9M1.5 6h9"/></svg>
+              Ouvrir une table
+            </button>
+          </div>
+          <div class="pt-allergies" id="allergies-table" hidden></div>
+          <div class="pt-corps" id="lignes-table"></div>
         </div>
-        <div class="pt-allergies" id="allergies-table" hidden></div>
-        <div class="pt-corps" id="lignes-table"></div>
-        <div class="pt-total"><span id="detail-total"></span><strong class="num" id="total-table">0,00 €</strong></div>
-        <div class="pt-actions" id="actions-table"></div>
-        <div class="pt-voix">
-          <form class="clavier" id="form-clavier">
-            <input id="saisie" class="champ" placeholder="Taper une phrase : « table 52, 4 personnes »" autocomplete="off">
-            <button class="btn" type="submit">OK</button>
-          </form>
-          <button id="btn-parler" type="button">
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-              <rect x="6" y="1.75" width="6" height="9.5" rx="3"/><path d="M3.5 8.5a5.5 5.5 0 0 0 11 0M9 14v2.25"/>
-            </svg>
-            <span id="libelle-parler">Maintenir pour parler</span>
-          </button>
-          <p id="statut">Prêt</p>
+
+        <!-- Bas du panneau : total, boutons de la table, micro (collé en bas de l'écran sur téléphone) -->
+        <div class="pt-bas">
+          <div class="pt-pied">
+            <div class="pt-total">
+              <strong class="num">Total : <span id="total-table">0,00 €</span></strong>
+              <span id="detail-total"></span>
+            </div>
+            <div class="pt-actions" id="actions-table"></div>
+          </div>
+          <div class="pt-voix" id="pt-voix">
+            <form class="clavier" id="form-clavier">
+              <input id="saisie" class="champ" placeholder="Taper une phrase : « table 52, 4 personnes »" autocomplete="off">
+              <button class="btn" type="submit">OK</button>
+            </form>
+            <div class="dock">
+              <span></span>
+              <div class="dock-centre">
+                <div class="onde">
+                  <svg class="onde-gauche" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 H30 C38 20 40 10 48 10 S58 30 66 30 S76 6 86 6 S98 34 106 20 S114 20 120 20"/><path class="fine" d="M0 20 H40 C48 20 50 14 58 14 S68 26 76 26 S86 16 96 20 S110 20 120 20"/></svg>
+                  <button id="btn-parler" type="button" aria-label="Maintenir pour parler">
+                    <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9v4M7 6v10M11 3v16M15 6v10M19 9v4"/></svg>
+                  </button>
+                  <svg class="onde-droite" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 S6 20 14 20 S22 34 34 34 S44 6 54 6 S64 30 72 30 S82 10 90 10 S102 20 120 20"/><path class="fine" d="M0 20 S10 20 24 20 S34 26 44 26 S54 14 62 14 S72 20 80 20 H120"/></svg>
+                </div>
+                <p class="libelle" id="libelle-parler">Maintenir pour parler</p>
+                <p id="statut">Prêt</p>
+                <p class="derniere" id="derniere-phrase"></p>
+              </div>
+              <div class="dock-clavier">
+                <small>Taper une phrase…</small>
+                <button id="btn-clavier" type="button" aria-label="Taper une phrase" aria-expanded="false">
+                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2" y="5" width="16" height="10" rx="2"/><path d="M5.5 8.5h1M9.5 8.5h1M13.5 8.5h1M6.5 11.5h7"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </aside>
     </section>

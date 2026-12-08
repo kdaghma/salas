@@ -11,6 +11,11 @@ L'écran imite une caisse de restaurant moderne : sombre, sobre et haut de gamme
 - **La couleur porte une information** : rouge = allergie ou danger, orange = en attente ou à
   préciser, vert = prêt. Les tuiles de la carte ont des teintes **sourdes**, une par catégorie.
 - **Lisibilité en service** : grandes zones tactiles, chiffres alignés (`.num`), texte court.
+- **Formes** : cartes arrondies (`--rayon-carte`, 14 px), onglets et boutons d'en-tête en pilule,
+  boutons ronds pour le micro, le clavier et les − / +.
+- **Seule touche de couleur décorative** : l'onde du micro, en deux traits fins (`--onde-1` orange
+  sourd à gauche, `--onde-2` bleu-violet à droite), sans halo ni flou. Elle ondule pendant
+  l'enregistrement.
 
 Toutes les couleurs sont des variables CSS en haut de `styles.css` :
 
@@ -47,9 +52,12 @@ produit par `app.js`. La politique de sécurité (CSP) les bloque. Tout passe pa
 - Verrouillage automatique : après le délai choisi par le directeur sans toucher l'écran, retour à
   *Qui prend le service ?*
 
-**Barre du haut** : nom, onglets, interrupteur « Oreillette », horloge, et la personne connectée
-(nom et poste, avec un cadenas). Un appui sur la personne **verrouille** l'appli et revient à
-l'écran de connexion. Les onglets affichés dépendent des droits du poste
+**Barre du haut** : « Assistant de salle » avec, dessous, un point vert « Service du jour » ;
+les onglets dans une **commande segmentée en pilule** (l'onglet actif est une pilule plus claire) ;
+le bouton pilule **« Oreillette »** (casque ; barré et grisé quand l'oreillette est coupée) ;
+l'horloge (masquée sur téléphone) ; la personne connectée (nom et poste avec un cadenas, ou un
+rond avec ses initiales sur téléphone). Un appui sur la personne **verrouille** l'appli et revient
+à l'écran de connexion. Les onglets affichés dépendent des droits du poste
 (`vuesAutorisees` dans `comptes.js`) :
 
 | Onglet | Visible si le poste peut… |
@@ -67,21 +75,37 @@ Les boutons d'une action interdite sont masqués : croix d'annulation, « Tout a
 ouvre le **journal** complet.
 
 **Service** (la caisse), en 3 colonnes :
-1. *Rail* : les catégories de la carte.
-2. *Tuiles* : les produits de la catégorie (nom, formats, référence, prix). Un produit épuisé est
-   grisé avec « Épuisé ». Une étiquette rouge apparaît si un allergène de la table affichée est
-   concerné. Un appui ajoute 1 produit à la table. S'il y a plusieurs formats, une fenêtre demande
-   lequel. S'il n'y a pas de table, une fenêtre propose d'en choisir ou d'en ouvrir une.
+1. *Rail* : les catégories de la carte. La catégorie active affiche son nombre de produits, par
+   exemple « Entrées (3) ».
+2. *Produits* : en titre « Entrées · 3 produits », et à droite un sélecteur **Tuiles / Liste**
+   (choix gardé sur l'appareil ; par défaut Liste sur téléphone, Tuiles sinon).
+   - *Liste* : une carte arrondie par produit, avec un trait fin de la teinte de la catégorie, le
+     nom, la référence, et le prix à droite. Si le produit est déjà noté et pas encore envoyé pour
+     la table affichée, le prix passe sous le nom et un compteur **− quantité +** apparaît à droite.
+     « − » retire **un** exemplaire pas encore envoyé (action `annuler` avec `unite: true`),
+     « + » en ajoute un.
+   - *Tuiles* : les tuiles colorées de la catégorie, avec une pastille blanche qui indique la
+     quantité à envoyer.
+   - Dans les deux cas : un produit épuisé est grisé avec « Épuisé ». Une étiquette rouge apparaît
+     si un allergène de la table affichée est concerné. Un appui sur le produit en ajoute 1. S'il y
+     a plusieurs formats, une fenêtre demande lequel. S'il n'y a pas de table, une fenêtre propose
+     d'en choisir ou d'en ouvrir une. Les produits sont des `div role="button"` (ils contiennent
+     les boutons − et +) : Entrée et Espace marchent comme sur un bouton.
 3. *Ticket* :
-   - le sélecteur de table, avec les couverts et l'heure d'ouverture ;
+   - une **carte de la table** : « Choisir une table », les couverts et l'heure, et le bouton
+     contour « + Ouvrir une table » (quand aucune table n'est choisie). Sans table : « Aucune table
+     sélectionnée », avec l'aide « Touchez ou dites : « Table 52, 4 personnes » » ;
    - les allergies ;
    - les lignes « À envoyer » puis « Envoyé ». Les lignes identiques sont regroupées. La croix
      annule une ligne. « Préciser » choisit le format ;
-   - le nombre d'articles et le lien « Tout annuler » (deux appuis) ;
-   - le total ;
+   - « Total : 36,00 € » avec, dessous, le nombre d'articles et le lien « Tout annuler » (deux
+     appuis), ou l'aide quand aucune table n'est choisie ;
    - les boutons « Fermer la table » (deux appuis), « Addition » (dès qu'un article est envoyé),
      « Allergie vérifiée » (seulement si besoin) et « Envoyer (n) » ;
-   - la saisie au clavier et le grand bouton « Maintenir pour parler ».
+   - le **dock du micro** : un gros bouton rond au centre de l'onde (maintenir pour parler ; il
+     devient rouge pendant l'écoute), « Maintenir pour parler », le statut (« Compris en 824 ms »
+     avec une coche), la dernière phrase entendue, et à droite le bouton rond du clavier (« Taper
+     une phrase… ») qui affiche ou masque la saisie au clavier.
 
 **Addition** (fenêtre) : les lignes regroupées avec leur prix, le nombre d'articles et de
 couverts, le total, puis trois boutons « Carte » (principal), « Espèces », « Autre ». Si des
@@ -119,7 +143,7 @@ encaisser). Une carte par table ouverte, avec le numéro, le total, les couverts
 |---|---|
 | > 1180 px | 3 colonnes : rail 112 px, tuiles, ticket 384 px |
 | 861 à 1180 px | 3 colonnes plus serrées : 96 px, tuiles, 340 px |
-| ≤ 860 px (téléphone) | une seule colonne : le ticket et le micro en haut, puis les catégories en ligne horizontale, puis les tuiles. Les onglets passent sur une 2ᵉ ligne. Le mot « Oreillette » est masqué |
+| ≤ 860 px (téléphone) | une seule colonne, comme une appli : en-tête, onglets en pilule sur une 2ᵉ ligne, carte de la table, catégories en onglets soulignés qui défilent, produits en liste. En bas, **collés à l'écran** (`position: sticky`) : la barre du total (avec « Ouvrir une table » à droite, ou les boutons de la table sur leur propre ligne) puis le dock du micro aux coins arrondis. Le panneau du ticket utilise `display: contents` pour que ses parties se placent dans cet ordre |
 
 ## Où modifier quoi
 
@@ -127,7 +151,8 @@ encaisser). Une carte par table ouverte, avec le numéro, le total, les couverts
 |---|---|---|
 | une couleur, une taille, un espacement | `styles.css` | variables `:root`, puis la section concernée |
 | la structure d'un écran | `index.html` | `<section id="vue-…">` |
-| ce qu'affiche une tuile, une ligne, un bon | `app.js` | `rendreCaisse`, `ligneHTML`, `rendreBons`… |
+| ce qu'affiche une tuile, une ligne, un bon | `app.js` | `rendreCaisse` (modes `liste` et `tuiles`), `ligneHTML`, `rendreBons`… |
+| l'onde et le dock du micro | `index.html` + `styles.css` | `.pt-voix`, `.dock`, `.onde`, `#btn-parler` |
 | ce qui se passe quand on touche un bouton | `app.js` | partie « Interactions » (`addEventListener`) |
 | une règle du service | `logique.js` | voir `docs/ACTIONS.md` |
 | un droit, une catégorie d'écoute, les postes de départ | `comptes.js` | `DROITS`, `ECOUTES`, `equipeInitiale` |
