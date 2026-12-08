@@ -1,11 +1,11 @@
 // Fonction serveur : reçoit l'audio du téléphone et le transmet à Voxtral (Mistral).
 // La clé Mistral reste sur le serveur : elle n'est jamais envoyée au téléphone.
-import { json, verifierCode, tropGros, erreurMistral } from "./_commun.js";
+import { json, verifierCode, tropGros, erreurMistral, limiterDebit } from "./_commun.js";
 
 const TAILLE_MAX = 5 * 1024 * 1024; // 5 Mo, largement assez pour une phrase
 
 export async function POST(request) {
-  const refus = verifierCode(request) || tropGros(request, TAILLE_MAX);
+  const refus = verifierCode(request) || limiterDebit(request) || tropGros(request, TAILLE_MAX);
   if (refus) return refus;
 
   // Seuls les formats audio du micro sont acceptés

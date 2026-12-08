@@ -3,6 +3,47 @@
 Chaque modification ajoute une entrée **en haut** de ce fichier, avec ce qui change pour la
 personne qui utilise l'appli, puis les fichiers touchés.
 
+## 0.6.0 · 09/12/2026 · Addition, statistiques, code de secours et sécurité renforcée
+
+**Service**
+- **Addition et encaissement** : bouton « Addition » dans le ticket. La fenêtre détaille la note,
+  le total et les couverts ; « Carte », « Espèces » ou « Autre » encaisse puis ferme la table.
+  Refusé tant qu'il reste des articles non envoyés. Nouveau droit **« Éditer l'addition et
+  encaisser »** (donné automatiquement aux postes qui pouvaient fermer une table).
+- **Correction à la voix** : « non, pas un mojito, un spritz » retire le dernier mojito noté et
+  commande le spritz (nouvelle action `remplacer`). Sans numéro, la correction porte sur la table
+  affichée.
+- **Vocabulaire du restaurant** : le directeur note les surnoms de l'équipe (« la maison =
+  Côtes-du-rhône ») dans Équipe → Réglages. L'IA s'en sert pour comprendre.
+- **Export du service** en CSV (journal et encaissements), pour un tableur : onglet Carte ou
+  Équipe. « Nouveau service » rappelle d'exporter avant d'effacer.
+- L'onglet Salle affiche le total encaissé.
+
+**Directeur (onglet Équipe)**
+- **Statistiques du service** : chiffre d'affaires, ticket moyen, par couvert, par moyen de
+  paiement, temps moyen de préparation au bar et en cuisine, produits les plus demandés, ruptures.
+- **Journal de sécurité** : connexions, codes PIN faux, blocages, verrouillages automatiques,
+  changements d'équipe et de réglages, utilisation du code de secours.
+- **Verrouillage automatique** après 2 à 60 minutes sans utilisation (15 par défaut, « Jamais »
+  possible pour une tablette fixe).
+
+**Sécurité** (voir `docs/SECURITE.md`)
+- **Code de secours** du directeur : 12 caractères, affiché une seule fois à l'installation, haché
+  comme un code PIN, utilisable une seule fois, soumis au même blocage que le code PIN. Il permet de
+  choisir un nouveau code PIN en cas d'oubli. Régénérable dans Équipe → Réglages.
+- **Code PIN du directeur à 6 chiffres** obligatoire. Un directeur qui a encore un code à 4
+  chiffres doit en choisir un nouveau à sa prochaine connexion.
+- **Limite de débit sur l'API** (faille 106) : 30 appels par minute et par adresse
+  (`LIMITE_PAR_MINUTE`), réponse 429 au-delà.
+- **CSP sans `unsafe-inline`** : tous les styles sont dans `styles.css`, aucun style en ligne.
+- **Export protégé contre l'injection de formules** (une case qui commence par `=`, `+`, `-`, `@`
+  est neutralisée).
+- **Correction** : une action vide ou de type `constructor` faisait planter le contrôle des droits.
+- 9 nouveaux tests (33 au total).
+- Fichiers : `styles.css` (nouveau), `index.html`, `app.js`, `logique.js`, `comptes.js`,
+  `api/_commun.js`, `api/comprendre.js`, `api/transcribe.js`, `vercel.json`, `tests/test.mjs`,
+  `docs/*`, `README.md`, `CLAUDE.md`, `package.json`.
+
 ## 0.5.0 · 08/12/2026 · Comptes de l'équipe, droits, écoute et sécurité
 
 **Comptes**

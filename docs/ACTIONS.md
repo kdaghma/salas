@@ -17,6 +17,7 @@ la personne connectée n'a pas le droit nécessaire, l'action est retirée et l'
 | `envoyer` | `envoyer` (+ `confirmer_allergie` si `confirmer`) | `table`, `confirmer` | « envoie la 52 », « envoie quand même » | Crée un bon bar et/ou cuisine. Refusé s'il reste un format à préciser ou une allergie non confirmée |
 | `annuler` | `annuler` | `table`, `produit_id`, `nom` | « annule le tartare de la 21 » | Retire **une** ligne de ce produit : d'abord parmi celles à envoyer, sinon parmi les envoyées (et alors du bon) |
 | `annuler_tout` | `annuler_tout` | `table` | « on annule tout pour la 21 », « vide la 21 » | Vide **toute** la commande (à envoyer et envoyée) et retire tous les bons de la table. La table reste ouverte, avec ses couverts et ses allergies |
+| `remplacer` | `commander` **et** `annuler` | `table`, `produit_id`, `nom` (l'ancien produit), `lignes[]` (le nouveau) | « non, pas un mojito, un spritz », « remplace le mojito de la 12 par un spritz » | Transformée en `annuler` (la ligne de l'ancien produit **la plus récente**) puis `commande`. Sans numéro de table, `app.js` utilise la table affichée |
 | `rupture` | `ruptures` | `produit_id`, `nom` | « plus de côtes-du-rhône » | Marque le produit épuisé |
 | `reappro` | `ruptures` | `produit_id`, `nom` | « côtes-du-rhône réapprovisionné » | Remet le produit en vente |
 | `allergie` | `commander` | `table`, `allergenes[]` | « table 8, sans gluten » | Ajoute l'allergie et vérifie les plats déjà commandés |
@@ -27,6 +28,12 @@ Hors actions, deux fonctions de `logique.js` sont appelées directement par l'é
   `bons_cuisine`). Envoie au serveur le message « 52, prête en cuisine ».
 - `fermerTable(etat, numero)` : bouton « Fermer la table » (droit `fermer_table`). Supprime la
   table et ses bons.
+- `encaisser(etat, numero, mode)` : fenêtre « Addition » (droit `encaisser`). `mode` vaut
+  `carte`, `especes` ou `autre` (`MODES_PAIEMENT`). Refusé s'il reste des articles non envoyés.
+  Ajoute une ligne dans `etat.encaissements` (heure, table, montant, mode, articles, couverts,
+  lignes vendues, auteur), note l'encaissement au journal puis ferme la table. L'encaissement ne
+  se fait **pas** à la voix : toujours au doigt, après vérification de l'addition.
+- `statistiques(etat)` et `exportCSV(etat)` : lecture seule, pour l'onglet Équipe et l'export.
 
 L'envoi annonce aussi « Nouveau bon bar, table 52 : 2 Mojito. » (catégorie `bon_bar` ou
 `bon_cuisine`), pour les postes qui écoutent les nouveaux bons.
@@ -47,8 +54,10 @@ L'envoi annonce aussi « Nouveau bon bar, table 52 : 2 Mojito. » (catégorie `b
 1. **`logique.js`** : ajouter un `case "mon_action":` dans `appliquerActions()`. Il doit copier puis
    modifier l'état, appeler `dire(priorite, texte, categorie)` pour l'oreillette (catégorie : voir
    `ECOUTES` dans `comptes.js`) et `noter(type, detail)` pour le journal.
-2. **`comptes.js`** : indiquer le droit nécessaire dans `DROIT_ACTION`. Si c'est un nouveau droit,
-   l'ajouter à `DROITS`, puis le donner aux types de poste concernés dans `equipeInitiale()`.
+2. **`comptes.js`** : indiquer le ou les droits nécessaires dans `DROIT_ACTION` (une liste : tous
+   sont exigés). Si c'est un nouveau droit, l'ajouter à `DROITS`, le donner aux types de poste
+   concernés dans `equipeInitiale()`, puis **augmenter `VERSION_EQUIPE`** et ajouter dans
+   `migrerEquipe()` la règle qui le donne aux équipes déjà installées.
 3. **`api/comprendre.js`** :
    - ajouter le type dans `TYPES`, sinon `nettoyer()` le supprime ;
    - le décrire dans `INSTRUCTIONS` avec un exemple JSON et des phrases types ;

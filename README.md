@@ -11,13 +11,18 @@ Ce que fait cette version :
   - tout annuler sur une table (« on annule tout pour la 21 ») : toute la commande est vidée et ses bons disparaissent du bar et de la cuisine ;
   - signaler une rupture (« plus de côtes-du-rhône ») et proposer une alternative de la même catégorie, au prix le plus proche ;
   - remettre un produit en vente (« côtes-du-rhône réapprovisionné ») ;
-  - noter une allergie (« table 8, sans gluten ») : alerte prioritaire, et **aucun plat signalé ne part sans confirmation** (« envoie quand même »).
+  - noter une allergie (« table 8, sans gluten ») : alerte prioritaire, et **aucun plat signalé ne part sans confirmation** (« envoie quand même ») ;
+  - corriger un produit (« non, pas un mojito, un spritz ») ;
+  - comprendre le **vocabulaire du restaurant** (« la maison » = le vin maison), réglé par le directeur.
 - Une interface de caisse avec 6 onglets : Service, Salle, Bar, Cuisine, Carte, Équipe.
 - **Des comptes pour toute l'équipe** : connexion par nom et code PIN. Chaque type de poste
   (Directeur, Responsable de salle, Serveur, Barman, Cuisinier, ou un poste personnalisé) a ses
   **droits** et sa liste de ce qu'il **entend dans l'oreillette**. Seul le directeur règle l'équipe,
   les droits et les paramètres.
 - Un **mode classique** : tout ce que fait la voix se fait aussi à la main (envoyer, annuler, épuisé, fermer la table).
+- **Addition et encaissement** (carte, espèces, autre) : la table se ferme une fois payée.
+- **Statistiques du service** pour le directeur (chiffre d'affaires, ticket moyen, temps de préparation, plus demandés, ruptures) et **export CSV** du service.
+- **Sécurité** : code PIN de 6 chiffres et **code de secours** pour le directeur, verrouillage automatique, journal de sécurité, limite de débit sur l'API, CSP stricte. Détail dans [docs/SECURITE.md](docs/SECURITE.md).
 
 Limite volontaire : les données restent sur **un seul téléphone**. Le partage entre plusieurs téléphones (serveur ↔ barman) arrive au jour 3 avec Supabase.
 
@@ -34,15 +39,16 @@ Limite volontaire : les données restent sur **un seul téléphone**. Le partage
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | L'écran (style caisse sombre) |
+| `index.html` | L'écran |
+| `styles.css` | Le style (caisse sombre) |
 | `app.js` | Micro, appels serveur, affichage, boutons |
 | `logique.js` | Les règles du service (testables sans navigateur ni IA) |
 | `comptes.js` | Comptes, types de poste, droits, écoute |
 | `api/transcribe.js` | Voix → texte (Voxtral) |
 | `api/comprendre.js` | Texte → actions JSON (Mistral Small) |
-| `api/_commun.js` | Vérification du code d'accès (non publié comme adresse) |
+| `api/_commun.js` | Code d'accès, limite de débit, erreurs génériques (non publié comme adresse) |
 | `carte-exemple.csv` | Une carte de 20 produits pour tester |
-| `tests/test.mjs` | 24 tests automatiques |
+| `tests/test.mjs` | 33 tests automatiques |
 | `vercel.json` / `.vercelignore` | En-têtes de sécurité / fichiers jamais publiés |
 | `docs/` | Documentation complète (architecture, actions, interface, maintenance) |
 | `CHANGELOG.md` | Historique des versions |
@@ -53,11 +59,11 @@ Limite volontaire : les données restent sur **un seul téléphone**. Le partage
 Si le jour 1 est déjà en ligne : remplacez les fichiers sur GitHub par ceux de ce dossier. Vercel redéploie tout seul.
 Sinon, suivez les étapes du jour 1 : clé Mistral, dépôt GitHub privé, import dans Vercel, variables `MISTRAL_API_KEY` et `APP_CODE`.
 
-Variable facultative : `MISTRAL_MODEL` (par défaut `mistral-small-latest`).
+Variables facultatives : `MISTRAL_MODEL` (par défaut `mistral-small-latest`), `LIMITE_PAR_MINUTE` (par défaut 30 appels par minute et par adresse).
 
 ## Tester
 
-1. Ouvrez l'adresse Vercel. La première fois, créez le compte directeur (nom, code PIN, code d'accès). Ensuite, touchez votre nom et tapez votre code PIN.
+1. Ouvrez l'adresse Vercel. La première fois, créez le compte directeur (nom, code PIN de 6 chiffres, code d'accès) et **notez le code de secours** affiché. Ensuite, touchez votre nom et tapez votre code PIN.
 2. Onglet **Carte** → « Charger la carte d'exemple » (ou votre propre CSV).
 3. Onglet **Service** → parlez, ou tapez les phrases au clavier (pratique sur le PC Windows).
 
@@ -73,6 +79,8 @@ Scénario à tester dans l'ordre :
 8. Plus de côtes-du-rhône.
 9. Table 12, une bouteille de côtes-du-rhône. → doit proposer le crozes-hermitage
 10. Onglet Cuisine → « Prêt » → l'oreillette dit « 52, prête en cuisine ».
+11. Une bière pour la 52. Puis : non, pas une bière, un café. → la bière est remplacée par le café.
+12. Envoie la 52, puis « Addition » → « Carte » → la table se ferme, le total apparaît dans Salle et dans Équipe → Statistiques.
 
 Notez pour chaque phrase : ce qui a été compris, le temps affiché, et les erreurs. Envoyez-moi les résultats.
 

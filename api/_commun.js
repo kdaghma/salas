@@ -32,6 +32,35 @@ export function verifierCode(request) {
   return null;
 }
 
+// ---------- Limite de débit (faille 106 : abus de l'API, facture Mistral) ----------
+// Compteur en mémoire, par adresse IP, sur une fenêtre glissante d'une minute.
+// Vercel peut lancer plusieurs instances : chacune a son compteur. C'est un premier rempart ;
+// la règle « Rate limit » du pare-feu Vercel (docs/MAINTENANCE.md) protège toutes les instances.
+const appels = new Map();
+const FENETRE = 60_000;
+
+export function adresseIP(request) {
+  return (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0] || "inconnue").trim().slice(0, 64);
+}
+
+export function limiterDebit(request, { max = Number(process.env.LIMITE_PAR_MINUTE) || 30, maintenant = Date.now() } = {}) {
+  const cle = adresseIP(request);
+  const recents = (appels.get(cle) || []).filter((t) => maintenant - t < FENETRE);
+  if (recents.length >= max) {
+    appels.set(cle, recents);
+    const attente = Math.ceil((FENETRE - (maintenant - recents[0])) / 1000);
+    const rep = json({ erreur: "Trop de demandes, réessayez dans un instant" }, 429);
+    rep.headers.set("Retry-After", String(Math.max(1, attente)));
+    return rep;
+  }
+  recents.push(maintenant);
+  appels.set(cle, recents);
+  // Mémoire bornée : on oublie les adresses inactives
+  if (appels.size > 5000) for (const [k, v] of appels) if (!v.length || maintenant - v.at(-1) >= FENETRE) appels.delete(k);
+  return null;
+}
+export const viderCompteurs = () => appels.clear(); // pour les tests
+
 // Refuse un corps trop gros avant même de le lire (déni de service)
 export function tropGros(request, max) {
   const taille = Number(request.headers.get("content-length") || 0);

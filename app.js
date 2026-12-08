@@ -2,11 +2,13 @@
 // Voix -> texte (Voxtral) -> actions (Mistral Small) -> droits du poste (comptes.js)
 // -> règles du service (logique.js) -> écran + oreillette (filtrée selon le poste)
 import {
-  parserCSV, etatInitial, carteCompacte, appliquerActions, marquerPret, fermerTable, tableExiste,
+  parserCSV, etatInitial, migrerEtat, carteCompacte, appliquerActions, marquerPret, fermerTable, tableExiste,
+  encaisser, totalTable, statistiques, exportCSV, MODES_PAIEMENT,
 } from "./logique.js";
 import {
-  DROITS, ECOUTES, DIRECTEUR, equipeInitiale, roleDe, peut, entend, vuesAutorisees, filtrerActions,
-  installer, enregistrerRole, supprimerRole, enregistrerCompte, supprimerCompte, enregistrerReglages, pinValide,
+  DROITS, ECOUTES, DIRECTEUR, DELAIS_VERROUILLAGE, equipeInitiale, migrerEquipe, roleDe, peut, entend, vuesAutorisees, filtrerActions,
+  installer, enregistrerRole, supprimerRole, enregistrerCompte, supprimerCompte, enregistrerReglages, pinValide, longueurPin,
+  changerMonPin, reinitialiserPin, noterSecurite, genererCodeSecours, codeSecoursNormalise,
 } from "./comptes.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,17 +18,18 @@ const montant = (n) => (n == null ? "" : n.toLocaleString("fr-FR", { minimumFrac
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 
 const ICONE_X = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-// Teintes sourdes, une par catégorie, dans l'ordre de la carte
-const TEINTES = ["#3a3346", "#2b3c43", "#45392b", "#353f2e", "#46303a", "#2c3446", "#3e3a35", "#32373c", "#2f3b38", "#40353f"];
+// Teintes sourdes, une par catégorie, dans l'ordre de la carte : classes .t0 à .t9 de styles.css
+const NB_TEINTES = 10;
 const TAILLE_MAX_CSV = 1024 * 1024; // 1 Mo
 
 // ---------- Stockage local (sur cet appareil uniquement ; partage entre appareils = jour 3) ----------
 const lire = (cle, defaut) => { try { const v = localStorage.getItem(cle); return v ? JSON.parse(v) : defaut; } catch { return defaut; } };
 const ecrire = (cle, v) => { try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* stockage indisponible */ } };
 
-let etat = lire("etat", null) || etatInitial();
+let etat = migrerEtat(lire("etat", null) || etatInitial());
 let fil = lire("fil", []);                       // journal du service
-let equipe = lire("equipe", null) || equipeInitiale();
+let equipe = migrerEquipe(lire("equipe", null) || equipeInitiale());
+let securite = lire("securite", []);              // journal de sécurité (connexions, échecs, équipe)
 let verrous = lire("verrous", {});                // échecs de code PIN, par compte
 let tableCourante = lire("tableCourante", null);  // table affichée dans le ticket
 let categorieActive = lire("categorie", null);
@@ -46,12 +49,16 @@ function sauver() {
   ecrire("categorie", categorieActive);
 }
 const sauverEquipe = () => ecrire("equipe", equipe);
+function noter(type, detail, par = moi?.nom) {
+  securite = noterSecurite(securite, { type, detail, par });
+  ecrire("securite", securite);
+}
 
 const role = () => roleDe(equipe, moi);
 const autorise = (droit) => peut(role(), droit);
 const produit = (id) => etat.produits.find((p) => p.id === id);
 const categories = () => [...new Set(etat.produits.map((p) => p.categorie))];
-const teinte = (categorie) => TEINTES[Math.max(0, categories().indexOf(categorie)) % TEINTES.length];
+const teinte = (categorie) => "t" + (Math.max(0, categories().indexOf(categorie)) % NB_TEINTES);
 const table = () => (tableExiste(etat, tableCourante) ? etat.tables[tableCourante] : null);
 
 // ---------- Codes PIN : PBKDF2 avec sel aléatoire (jamais stockés en clair) ----------
@@ -114,9 +121,14 @@ async function traiterPhrase(texte, origine = "voix") {
     const { actions } = await appeler("/api/comprendre", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texte, carte: carteCompacte(etat), tables: Object.keys(etat.tables) }),
+      body: JSON.stringify({
+        texte, carte: carteCompacte(etat), tables: Object.keys(etat.tables),
+        vocabulaire: equipe.reglages.vocabulaire ? equipe.reglages.vocabulaire.split("\n") : [],
+      }),
     });
-    const { autorisees, messages: refus } = filtrerActions(actions, role());
+    // Une correction sans numéro (« non, pas un mojito, un spritz ») porte sur la table affichée
+    const completees = (actions || []).map((a) => (a.type === "remplacer" && !a.table && tableCourante ? { ...a, table: tableCourante } : a));
+    const { autorisees, messages: refus } = filtrerActions(completees, role());
     const resultat = appliquerActions(etat, autorisees, undefined, moi?.nom);
     etat = resultat.etat;
     // Le ticket affiché suit la dernière table dont on a parlé
@@ -233,20 +245,20 @@ function rendreFil() {
         const c = f.type === "entendu" ? "entendu" : "p" + f.priorite;
         return `<li><span class="heure num">${heure(f.heure)}</span><span class="point ${c}"></span><span class="${c}">${esc(f.texte)}</span></li>`;
       }).join("")
-    : `<li class="vide" style="display:block">Rien pour le moment.</li>`;
+    : `<li class="vide">Rien pour le moment.</li>`;
 }
 
 function rendreCaisse() {
   const cats = categories();
   if (!cats.includes(categorieActive)) categorieActive = cats[0] || null;
   $("rail").innerHTML = cats.map((c) =>
-    `<button data-categorie="${esc(c)}" class="${c === categorieActive ? "actif" : ""}" style="--teinte:${teinte(c)}"><span class="pastille"></span>${esc(c)}</button>`
+    `<button data-categorie="${esc(c)}" class="${teinte(c)} ${c === categorieActive ? "actif" : ""}"><span class="pastille"></span>${esc(c)}</button>`
   ).join("");
 
   if (!etat.produits.length) {
     $("titre-categorie").textContent = "Carte";
     $("nb-categorie").textContent = "";
-    $("tuiles").innerHTML = `<div class="vide" style="grid-column:1/-1">Aucune carte chargée.${autorise("carte") ? `<br><br><button class="btn" data-aller="carte">Importer la carte</button>` : ""}</div>`;
+    $("tuiles").innerHTML = `<div class="vide pleine">Aucune carte chargée.${autorise("carte") ? `<br><br><button class="btn" data-aller="carte">Importer la carte</button>` : ""}</div>`;
     return;
   }
 
@@ -260,7 +272,7 @@ function rendreCaisse() {
     const etiquette = epuise
       ? `<span class="etiquette">Épuisé</span>`
       : conflit.length ? `<span class="etiquette alerte">${esc(conflit.join(", "))}</span>` : "";
-    return `<button class="tuile ${epuise ? "epuise" : ""}" data-produit="${esc(p.id)}" style="--teinte:${teinte(p.categorie)}">
+    return `<button class="tuile ${teinte(p.categorie)} ${epuise ? "epuise" : ""}" data-produit="${esc(p.id)}">
       ${etiquette}
       <span class="nom">${esc(p.nom)}${p.formats.length > 1 ? `<span class="formats">${esc(p.formats.join(" · "))}</span>` : ""}</span>
       <span class="pied num"><span>${esc(p.id)}</span><b>${montant(p.prix)}</b></span>
@@ -334,6 +346,7 @@ function rendreTicket() {
   const fermer = fermetureDemandee === t.numero;
   zoneActions.innerHTML = [
     autorise("fermer_table") ? `<button class="${fermer ? "danger" : ""}" data-fermer-table>${fermer ? "Confirmer la fermeture" : "Fermer la table"}</button>` : "",
+    autorise("encaisser") && t.envoyees.length ? `<button data-addition>Addition</button>` : "",
     aConfirmer && autorise("confirmer_allergie") ? `<button class="danger" data-confirmer>Allergie vérifiée</button>` : "",
     autorise("envoyer") ? `<button class="principal" data-envoyer ${nbAEnvoyer ? "" : "disabled"}>Envoyer${nbAEnvoyer ? ` (${nbAEnvoyer})` : ""}</button>` : "",
   ].join("");
@@ -343,7 +356,8 @@ function rendreTicket() {
 function rendreSalle() {
   const tables = Object.values(etat.tables).sort((a, b) => a.numero.localeCompare(b.numero, "fr", { numeric: true }));
   const couverts = tables.reduce((s, t) => s + (t.couverts || 0), 0);
-  $("resume-salle").textContent = tables.length ? `${pluriel(tables.length, "table")} · ${pluriel(couverts, "couvert")}` : "";
+  const encaisse = autorise("encaisser") && etat.encaissements.length ? `Encaissé ${montant(statistiques(etat).ca)} €` : "";
+  $("resume-salle").textContent = [tables.length ? `${pluriel(tables.length, "table")} · ${pluriel(couverts, "couvert")}` : "", encaisse].filter(Boolean).join(" · ");
   $("grille-tables").innerHTML = tables.length
     ? tables.map((t) => {
         const toutes = [...t.enAttente, ...t.envoyees];
@@ -361,7 +375,7 @@ function rendreSalle() {
           <div class="bas">${etats.join("")}</div>
         </button>`;
       }).join("")
-    : `<p class="vide" style="grid-column:1/-1">Aucune table ouverte. Dites « table 52, 4 personnes ».</p>`;
+    : `<p class="vide pleine">Aucune table ouverte. Dites « table 52, 4 personnes ».</p>`;
 }
 
 function rendreBons(destination) {
@@ -387,7 +401,7 @@ function rendreBons(destination) {
           ${pret ? `<div class="pret-le num">Prêt à ${heure(t.pretA)}</div>` : peutMarquer ? `<button class="pret-btn" data-pret="${esc(t.id)}">Prêt</button>` : ""}
         </article>`;
       }).join("")
-    : `<p class="vide" style="grid-column:1/-1">Aucun bon pour le moment.</p>`;
+    : `<p class="vide pleine">Aucun bon pour le moment.</p>`;
 }
 
 function rendreCarte() {
@@ -443,11 +457,53 @@ function rendreEquipe() {
   }).join("");
   if (document.activeElement !== $("reglage-code")) $("reglage-code").value = "";
   $("etat-code").textContent = equipe.reglages.codeServeur ? "Code enregistré sur cet appareil." : "Aucun code : la voix ne fonctionnera pas.";
+  const delai = equipe.reglages.verrouillageMinutes;
+  $("reglage-verrouillage").innerHTML = DELAIS_VERROUILLAGE.map((m) =>
+    `<option value="${m}" ${m === delai ? "selected" : ""}>${m ? `${m} minutes` : "Jamais"}</option>`).join("");
+  if (document.activeElement !== $("reglage-vocabulaire")) $("reglage-vocabulaire").value = equipe.reglages.vocabulaire;
+  $("etat-secours").textContent = equipe.reglages.secoursHash
+    ? "Un code de secours existe. En créer un nouveau rend l'ancien inutilisable."
+    : "Aucun code de secours : si le directeur oublie son code PIN, rien ne permet de le récupérer.";
+  rendreStats();
+  rendreSecurite();
 }
 
-// Le résultat d'une modification de l'équipe : enregistrer, ou afficher l'erreur
-function appliquerEquipe(resultat, zoneErreur) {
+const minutes = (n) => (n == null ? "—" : `${n} min`);
+function rendreStats() {
+  const s = statistiques(etat);
+  const liste = (items, texte) => (items.length ? `<ol>${items.map((x) => `<li>${esc(texte(x))}</li>`).join("")}</ol>` : `<small>Rien pour le moment</small>`);
+  $("stats").innerHTML = `
+    <div class="stat"><span>Chiffre d'affaires</span><strong class="num">${montant(s.ca)} €</strong><small>${pluriel(s.tables, "table")} encaissée${s.tables > 1 ? "s" : ""}</small></div>
+    <div class="stat"><span>Ticket moyen</span><strong class="num">${s.ticketMoyen == null ? "—" : montant(s.ticketMoyen) + " €"}</strong><small>${s.parCouvert == null ? "" : `${montant(s.parCouvert)} € par couvert · ${pluriel(s.couverts, "couvert")}`}</small></div>
+    <div class="stat"><span>Par moyen de paiement</span><small class="num">Carte ${montant(s.parMode.carte)} € · Espèces ${montant(s.parMode.especes)} € · Autre ${montant(s.parMode.autre)} €</small></div>
+    <div class="stat"><span>Préparation moyenne au bar</span><strong class="num">${minutes(s.attenteBar)}</strong><small class="num">${minutes(s.attenteCuisine)} en cuisine</small></div>
+    <div class="stat large"><span>Les plus demandés</span>${liste(s.plusVendus, (x) => `${x.nom} (${x.quantite})`)}</div>
+    <div class="stat large"><span>Ruptures du service</span>${liste(s.ruptures, (x) => `${x.nom} (${x.fois})`)}</div>`;
+}
+
+const LIBELLES_SECURITE = {
+  installation: "Installation", connexion: "Connexion", echec_pin: "Code PIN incorrect", blocage: "Compte bloqué",
+  verrouillage_auto: "Verrouillage automatique", secours_utilise: "Code de secours utilisé", echec_secours: "Code de secours incorrect",
+  secours_cree: "Nouveau code de secours", pin_change: "Code PIN changé", equipe: "Équipe modifiée", reglages: "Réglages modifiés",
+};
+function rendreSecurite() {
+  const lignes = securite.slice(0, 60);
+  $("resume-securite").textContent = securite.length ? pluriel(securite.length, "événement") : "";
+  $("journal-securite").innerHTML = lignes.length
+    ? `<tr><th>Heure</th><th>Événement</th><th class="masquable">Détail</th><th>Par</th></tr>` + lignes.map((j) => `
+      <tr class="${/echec|blocage/.test(j.type) ? "echec" : ""}">
+        <td class="num doux">${new Date(j.heure).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+        <td>${esc(LIBELLES_SECURITE[j.type] || j.type)}</td>
+        <td class="masquable doux">${esc(j.detail)}</td>
+        <td class="doux">${esc(j.par || "—")}</td>
+      </tr>`).join("")
+    : `<tr><td class="vide">Aucun événement.</td></tr>`;
+}
+
+// Le résultat d'une modification de l'équipe : enregistrer (et noter dans le journal de sécurité), ou afficher l'erreur
+function appliquerEquipe(resultat, zoneErreur, description = "", type = "equipe") {
   if (resultat.erreur) { zoneErreur.textContent = resultat.erreur; return false; }
+  if (description) noter(type, description);
   equipe = resultat.equipe;
   moi = equipe.comptes.find((c) => c.id === moi.id) || null;
   sauverEquipe();
@@ -513,42 +569,75 @@ $("liste-roles").addEventListener("click", (e) => { const b = e.target.closest("
 $("form-compte").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pin = $("compte-pin").value.trim();
+  const roleId = $("compte-role").value;
   if (pin) {
-    const probleme = pinValide(pin);
+    const probleme = pinValide(pin, longueurPin(roleId));
     if (probleme) { $("compte-erreur").textContent = probleme; return; }
   }
-  const resultat = enregistrerCompte(equipe, moi, {
-    id: $("form-compte").dataset.id || null,
-    nom: $("compte-nom").value,
-    roleId: $("compte-role").value,
-    pinHash: pin ? await hacherPin(pin) : null,
-  });
-  if (appliquerEquipe(resultat, $("compte-erreur"))) $("dlg-compte").close();
+  const id = $("form-compte").dataset.id || null;
+  const nom = $("compte-nom").value.trim();
+  const poste = equipe.roles.find((r) => r.id === roleId)?.nom || "";
+  const resultat = enregistrerCompte(equipe, moi, { id, nom, roleId, pinHash: pin ? await hacherPin(pin) : null });
+  const description = `${id ? "Compte modifié" : "Compte créé"} : ${nom} (${poste})${id && pin ? ", nouveau code PIN" : ""}`;
+  if (appliquerEquipe(resultat, $("compte-erreur"), description)) $("dlg-compte").close();
 });
 
 $("compte-supprimer").addEventListener("click", (e) => {
   if (!confirmerSuppression(e.currentTarget)) return;
-  if (appliquerEquipe(supprimerCompte(equipe, moi, $("form-compte").dataset.id), $("compte-erreur"))) $("dlg-compte").close();
+  const compte = equipe.comptes.find((c) => c.id === $("form-compte").dataset.id);
+  if (appliquerEquipe(supprimerCompte(equipe, moi, compte?.id), $("compte-erreur"), `Compte supprimé : ${compte?.nom || ""}`)) $("dlg-compte").close();
 });
 
 $("form-role").addEventListener("submit", (e) => {
   e.preventDefault();
   const coches = (nom) => [...$("form-role").querySelectorAll(`input[name="${nom}"]:checked`)].map((x) => x.value);
-  const resultat = enregistrerRole(equipe, moi, { id: $("form-role").dataset.id || null, nom: $("role-nom").value, droits: coches("droit"), ecoute: coches("ecoute") });
-  if (appliquerEquipe(resultat, $("role-erreur"))) $("dlg-role").close();
+  const id = $("form-role").dataset.id || null;
+  const resultat = enregistrerRole(equipe, moi, { id, nom: $("role-nom").value, droits: coches("droit"), ecoute: coches("ecoute") });
+  const droits = coches("droit").map(nomDroit).join(", ") || "aucun droit";
+  if (appliquerEquipe(resultat, $("role-erreur"), `${id ? "Poste modifié" : "Poste créé"} : ${$("role-nom").value.trim()} (${droits})`)) $("dlg-role").close();
 });
 
 $("role-supprimer").addEventListener("click", (e) => {
   if (!confirmerSuppression(e.currentTarget)) return;
-  if (appliquerEquipe(supprimerRole(equipe, moi, $("form-role").dataset.id), $("role-erreur"))) $("dlg-role").close();
+  const poste = equipe.roles.find((r) => r.id === $("form-role").dataset.id);
+  if (appliquerEquipe(supprimerRole(equipe, moi, poste?.id), $("role-erreur"), `Poste supprimé : ${poste?.nom || ""}`)) $("dlg-role").close();
 });
+
+function enregistrer(reglages, description) {
+  $("reglages-erreur").textContent = "";
+  return appliquerEquipe(enregistrerReglages(equipe, moi, reglages), $("reglages-erreur"), description, "reglages");
+}
 
 $("form-reglages").addEventListener("submit", (e) => {
   e.preventDefault();
-  $("reglages-erreur").textContent = "";
-  if (appliquerEquipe(enregistrerReglages(equipe, moi, { codeServeur: $("reglage-code").value }), $("reglages-erreur"))) {
-    $("reglage-code").value = "";
-    $("reglages-erreur").textContent = "";
+  if (enregistrer({ codeServeur: $("reglage-code").value }, "Code d'accès du serveur changé")) $("reglage-code").value = "";
+});
+
+$("form-verrouillage").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const m = Number($("reglage-verrouillage").value);
+  enregistrer({ verrouillageMinutes: m }, `Verrouillage automatique : ${m ? `${m} minutes` : "jamais"}`);
+});
+
+$("form-vocabulaire").addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (enregistrer({ vocabulaire: $("reglage-vocabulaire").value }, "Vocabulaire du restaurant modifié")) $("reglage-vocabulaire").blur();
+});
+
+// Nouveau code de secours : deux appuis, car l'ancien code devient inutilisable
+$("btn-secours").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  if (!b.dataset.confirme) {
+    b.dataset.confirme = "1";
+    b.textContent = "Confirmer : remplacer le code de secours";
+    setTimeout(() => { delete b.dataset.confirme; b.textContent = "Créer un nouveau code de secours"; }, 4000);
+    return;
+  }
+  delete b.dataset.confirme;
+  b.textContent = "Créer un nouveau code de secours";
+  const code = nouveauCodeSecours();
+  if (enregistrer({ secoursHash: await hacherPin(codeSecoursNormalise(code)) }, "Nouveau code de secours créé")) {
+    afficherCodeSecours(code, () => { $("depart").hidden = true; });
   }
 });
 
@@ -683,6 +772,7 @@ $("actions-table").addEventListener("click", (e) => {
   const t = tableCourante;
   if (e.target.closest("[data-ouvrir]")) ouvrirChoixTable();
   if (e.target.closest("[data-envoyer]")) appliquerEtAnnoncer([{ type: "envoyer", table: t }]);
+  if (e.target.closest("[data-addition]")) ouvrirAddition();
   if (e.target.closest("[data-confirmer]")) appliquerEtAnnoncer([{ type: "envoyer", table: t, confirmer: true }]);
   if (e.target.closest("[data-fermer-table]")) {
     if (!autorise("fermer_table")) { refuser("fermer_table"); return; }
@@ -700,6 +790,52 @@ $("actions-table").addEventListener("click", (e) => {
     rendre();
   }
 });
+
+// ---------- Addition et encaissement ----------
+function ouvrirAddition() {
+  if (!autorise("encaisser")) { refuser("encaisser"); return; }
+  const t = table();
+  if (!t) return;
+  const toutes = [...t.envoyees, ...t.enAttente];
+  $("dlg-addition-titre").textContent = `Addition, table ${t.numero}`;
+  $("addition-lignes").innerHTML = grouper(toutes).map(({ ligne: l, quantite }) => {
+    const prix = produit(l.produitId)?.prix;
+    return `<li><span class="q">${quantite}</span><span>${esc(l.nom)}${l.format ? ` <span class="doux">${esc(l.format)}</span>` : ""}</span><span>${prix == null ? "—" : montant(prix * quantite)}</span></li>`;
+  }).join("");
+  const articles = toutes.reduce((s, l) => s + l.quantite, 0);
+  $("addition-detail").textContent = [pluriel(articles, "article"), t.couverts ? pluriel(t.couverts, "couvert") : ""].filter(Boolean).join(" · ");
+  $("addition-total").textContent = montant(totalTable(etat, t.numero)) + " €";
+  const bloque = t.enAttente.length > 0;
+  $("addition-erreur").textContent = bloque ? "Des articles ne sont pas encore envoyés : envoyez-les ou annulez-les avant d'encaisser." : "";
+  $("paiement").querySelectorAll("button").forEach((b) => { b.disabled = bloque; });
+  $("dlg-addition").showModal();
+}
+
+$("paiement").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-payer]");
+  if (!b || b.disabled) return;
+  if (!autorise("encaisser")) { refuser("encaisser"); return; }
+  const r = encaisser(etat, tableCourante, b.dataset.payer, undefined, moi.nom);
+  etat = r.etat;
+  if (!tableExiste(etat, tableCourante)) { tableCourante = null; $("dlg-addition").close(); }
+  annoncer(r.messages, { manuel: true });
+  rendre();
+});
+
+// ---------- Export du service (journal et encaissements, pour un tableur) ----------
+function exporter() {
+  if (!autorise("carte") && role()?.id !== DIRECTEUR) { refuser("carte"); return; }
+  const url = URL.createObjectURL(new Blob([exportCSV(etat)], { type: "text/csv;charset=utf-8" }));
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = `service-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(lien);
+  lien.click();
+  lien.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$("btn-exporter").addEventListener("click", exporter);
+$("btn-exporter-equipe").addEventListener("click", exporter);
 
 $("form-clavier").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -764,7 +900,7 @@ $("btn-exemple").addEventListener("click", async () => {
 $("btn-reinit").addEventListener("click", (e) => {
   if (!autorise("carte")) { refuser("carte"); return; }
   const b = e.currentTarget;
-  if (!b.dataset.confirme) { b.dataset.confirme = "1"; b.textContent = "Confirmer : tout effacer (la carte est gardée)"; return; }
+  if (!b.dataset.confirme) { b.dataset.confirme = "1"; b.textContent = "Confirmer : tout effacer (exportez avant)"; return; }
   etat = etatInitial(etat.produits);
   fil = [];
   tableCourante = null;
@@ -778,8 +914,9 @@ $("btn-reinit").addEventListener("click", (e) => {
 let compteChoisi = null;
 let pinSaisi = "";
 
+const ECRANS = ["ecran-installation", "ecran-connexion", "ecran-pin", "ecran-secours-affiche", "ecran-secours", "ecran-nouveau-pin"];
 function afficherEcran(nom) {
-  for (const id of ["ecran-installation", "ecran-connexion", "ecran-pin"]) $(id).hidden = id !== nom;
+  for (const id of ECRANS) $(id).hidden = id !== nom;
   $("depart").hidden = false;
 }
 
@@ -797,28 +934,51 @@ function ecranAccueil() {
   ).join("");
 }
 
+// Code de secours : tiré au hasard par le navigateur, haché comme un code PIN, affiché une seule fois
+const nouveauCodeSecours = () => genererCodeSecours((n) => crypto.getRandomValues(new Uint8Array(n)));
+let apresSecours = null;
+function afficherCodeSecours(code, ensuite) {
+  $("code-secours").textContent = code;
+  apresSecours = ensuite;
+  afficherEcran("ecran-secours-affiche");
+}
+$("secours-note").addEventListener("click", () => {
+  $("code-secours").textContent = "";
+  const suite = apresSecours;
+  apresSecours = null;
+  suite?.();
+});
+
 $("form-installation").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pin = $("inst-pin").value.trim();
   const erreur = $("erreur-installation");
-  const probleme = pinValide(pin);
+  const probleme = pinValide(pin, longueurPin(DIRECTEUR));
   if (probleme) { erreur.textContent = probleme; return; }
   if (pin !== $("inst-pin2").value.trim()) { erreur.textContent = "Les deux codes PIN ne sont pas identiques."; return; }
-  const resultat = installer(equipe, { nom: $("inst-nom").value, pinHash: await hacherPin(pin), codeServeur: $("inst-code").value });
+  const code = nouveauCodeSecours();
+  const resultat = installer(equipe, {
+    nom: $("inst-nom").value, pinHash: await hacherPin(pin), codeServeur: $("inst-code").value,
+    secoursHash: await hacherPin(codeSecoursNormalise(code)),
+  });
   if (resultat.erreur) { erreur.textContent = resultat.erreur; return; }
   equipe = resultat.equipe;
   sauverEquipe();
-  ouvrirSession(equipe.comptes[0]);
+  $("form-installation").reset();
+  noter("installation", "compte directeur créé", equipe.comptes[0].nom);
+  afficherCodeSecours(code, () => ouvrirSession(equipe.comptes[0]));
 });
 
 $("personnes").addEventListener("click", (e) => {
   const b = e.target.closest("[data-compte]");
   if (!b) return;
   compteChoisi = equipe.comptes.find((c) => c.id === b.dataset.compte);
+  if (!compteChoisi) return;
   pinSaisi = "";
   $("pin-nom").textContent = compteChoisi.nom;
   $("pin-role").textContent = roleDe(equipe, compteChoisi)?.nom || "";
   $("erreur-pin").textContent = "";
+  $("pin-oublie").hidden = compteChoisi.roleId !== DIRECTEUR;
   rendrePin();
   afficherEcran("ecran-pin");
 });
@@ -831,16 +991,26 @@ async function validerPin() {
   const attente = attenteRestante(compteChoisi.id);
   if (attente) { $("erreur-pin").textContent = `Trop d'essais. Réessayez dans ${Math.ceil(attente / 1000)} s.`; return; }
   if (pinSaisi.length < 4) return;
+  const longueur = pinSaisi.length;
   const ok = await verifierPin(pinSaisi, compteChoisi.pinHash);
   pinSaisi = "";
   rendrePin();
   if (!ok) {
     noterEchec(compteChoisi.id);
     const bloque = attenteRestante(compteChoisi.id);
+    noter(bloque ? "blocage" : "echec_pin", bloque ? `bloqué ${Math.ceil(bloque / 1000)} s après ${verrous[compteChoisi.id].echecs} échecs` : `essai ${verrous[compteChoisi.id].echecs}`, compteChoisi.nom);
     $("erreur-pin").textContent = bloque ? `Code incorrect. Compte bloqué ${Math.ceil(bloque / 1000)} s.` : "Code incorrect.";
     return;
   }
   effacerEchecs(compteChoisi.id);
+  // Un directeur doit avoir un code de 6 chiffres : on lui en fait choisir un avant d'ouvrir la session
+  if (longueur < longueurPin(compteChoisi.roleId)) {
+    $("form-nouveau-pin").reset();
+    $("erreur-nouveau-pin").textContent = "";
+    afficherEcran("ecran-nouveau-pin");
+    return;
+  }
+  noter("connexion", roleDe(equipe, compteChoisi)?.nom || "", compteChoisi.nom);
   ouvrirSession(compteChoisi);
 }
 
@@ -861,11 +1031,73 @@ document.addEventListener("keydown", (e) => {
 });
 $("pin-retour").addEventListener("click", () => { compteChoisi = null; pinSaisi = ""; ecranAccueil(); });
 
+// Nouveau code PIN obligatoire (après un code correct, donc la personne est bien identifiée)
+$("form-nouveau-pin").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pin = $("nouveau-pin").value.trim();
+  const probleme = pinValide(pin, longueurPin(compteChoisi.roleId));
+  if (probleme) { $("erreur-nouveau-pin").textContent = probleme; return; }
+  if (pin !== $("nouveau-pin2").value.trim()) { $("erreur-nouveau-pin").textContent = "Les deux codes PIN ne sont pas identiques."; return; }
+  const r = changerMonPin(equipe, compteChoisi, await hacherPin(pin));
+  if (r.erreur) { $("erreur-nouveau-pin").textContent = r.erreur; return; }
+  equipe = r.equipe;
+  sauverEquipe();
+  $("form-nouveau-pin").reset();
+  const compte = equipe.comptes.find((c) => c.id === compteChoisi.id);
+  noter("pin_change", "passage à 6 chiffres", compte.nom);
+  noter("connexion", roleDe(equipe, compte)?.nom || "", compte.nom);
+  ouvrirSession(compte);
+});
+
+// Code PIN oublié (directeur) : code de secours, soumis au même blocage que le code PIN
+const CLE_SECOURS = "secours";
+$("pin-oublie").addEventListener("click", () => {
+  $("form-secours").reset();
+  $("erreur-secours").textContent = "";
+  $("secours-sous").textContent = equipe.reglages.secoursHash
+    ? `${compteChoisi.nom} : tapez le code de secours noté à l'installation, puis un nouveau code PIN.`
+    : "Aucun code de secours n'existe sur cet appareil. Un autre directeur peut vous donner un nouveau code PIN dans l'onglet Équipe.";
+  $("form-secours").hidden = !equipe.reglages.secoursHash;
+  afficherEcran("ecran-secours");
+});
+$("secours-retour").addEventListener("click", () => afficherEcran("ecran-pin"));
+
+$("form-secours").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const erreur = $("erreur-secours");
+  const attente = attenteRestante(CLE_SECOURS);
+  if (attente) { erreur.textContent = `Trop d'essais. Réessayez dans ${Math.ceil(attente / 1000)} s.`; return; }
+  const pin = $("secours-pin").value.trim();
+  const probleme = pinValide(pin, longueurPin(DIRECTEUR));
+  if (probleme) { erreur.textContent = probleme; return; }
+  if (pin !== $("secours-pin2").value.trim()) { erreur.textContent = "Les deux codes PIN ne sont pas identiques."; return; }
+  const ok = await verifierPin(codeSecoursNormalise($("secours-code").value), equipe.reglages.secoursHash);
+  if (!ok) {
+    noterEchec(CLE_SECOURS);
+    noter("echec_secours", `pour ${compteChoisi.nom}`, compteChoisi.nom);
+    const bloque = attenteRestante(CLE_SECOURS);
+    erreur.textContent = bloque ? `Code de secours incorrect. Bloqué ${Math.ceil(bloque / 1000)} s.` : "Code de secours incorrect.";
+    return;
+  }
+  effacerEchecs(CLE_SECOURS);
+  effacerEchecs(compteChoisi.id);
+  // Le code de secours ne sert qu'une fois : un nouveau est créé et affiché
+  const nouveau = nouveauCodeSecours();
+  const r = reinitialiserPin(equipe, compteChoisi.id, await hacherPin(pin), await hacherPin(codeSecoursNormalise(nouveau)));
+  if (r.erreur) { erreur.textContent = r.erreur; return; }
+  equipe = r.equipe;
+  sauverEquipe();
+  $("form-secours").reset();
+  const compte = equipe.comptes.find((c) => c.id === compteChoisi.id);
+  noter("secours_utilise", "nouveau code PIN choisi, nouveau code de secours créé", compte.nom);
+  afficherCodeSecours(nouveau, () => { noter("connexion", roleDe(equipe, compte)?.nom || "", compte.nom); ouvrirSession(compte); });
+});
+
 async function ouvrirSession(compte) {
   moi = compte;
   compteChoisi = null;
+  derniereActivite = Date.now();
   $("depart").hidden = true;
-  for (const id of ["form-installation"]) $(id).reset();
   $("nom-utilisateur").textContent = moi.nom;
   $("role-utilisateur").textContent = role()?.nom || "";
   appliquerVues();
@@ -889,6 +1121,18 @@ function verrouiller() {
 }
 
 $("utilisateur").addEventListener("click", verrouiller);
+
+// ---------- Verrouillage automatique (réglé par le directeur) ----------
+let derniereActivite = Date.now();
+for (const evenement of ["pointerdown", "keydown"]) document.addEventListener(evenement, () => { derniereActivite = Date.now(); }, { capture: true, passive: true });
+setInterval(() => {
+  const delai = equipe.reglages.verrouillageMinutes;
+  if (!moi || !delai || enregistreur?.state === "recording") return;
+  if (Date.now() - derniereActivite > delai * 60000) {
+    noter("verrouillage_auto", `après ${delai} minutes sans utilisation`);
+    verrouiller();
+  }
+}, 15000);
 
 const bouton = $("btn-parler");
 bouton.addEventListener("pointerdown", demarrer);

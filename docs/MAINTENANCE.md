@@ -38,6 +38,12 @@ créé par une commande mal tapée avec des guillemets « courbes ».
 | `MISTRAL_API_KEY` | oui | clé Mistral |
 | `APP_CODE` | oui | code d'accès demandé au démarrage |
 | `MISTRAL_MODEL` | non | modèle de compréhension (par défaut `mistral-small-latest`) |
+| `LIMITE_PAR_MINUTE` | non | appels autorisés par minute et par adresse (par défaut 30) |
+
+**Limite de débit globale (conseillé)** : la limite intégrée compte par instance Vercel. Pour une
+limite sur tout le site, dans Vercel → projet → **Firewall** → **Rules** → « Add rule » : condition
+« Request Path starts with `/api/` », action **Rate Limit**, par exemple 60 requêtes par minute et
+par IP.
 
 Après une modification des variables, il faut relancer un déploiement dans Vercel.
 
@@ -53,10 +59,14 @@ Le code `APP_CODE` doit aussi être tapé dans l'appli : à la première install
 ## Premier lancement d'un appareil
 
 1. Ouvrir l'adresse Vercel. L'écran « Première installation » s'affiche.
-2. Le directeur tape son nom, choisit un code PIN de 6 chiffres de préférence, et tape `APP_CODE`.
-3. Onglet **Équipe** : créer un compte par personne, avec son type de poste et un code PIN provisoire.
-4. Régler les types de poste : ce que chacun a le droit de faire, et ce qu'il entend.
-5. Onglet **Carte** : importer la carte.
+2. Le directeur tape son nom, choisit un code PIN de 6 chiffres, et tape `APP_CODE`.
+3. **Noter le code de secours** affiché (sur papier, rangé en lieu sûr). Il ne sera plus jamais
+   affiché. Il sert si le directeur oublie son code PIN.
+4. Onglet **Équipe** : créer un compte par personne, avec son type de poste et un code PIN provisoire.
+5. Régler les types de poste : ce que chacun a le droit de faire, et ce qu'il entend.
+6. Réglages : délai de verrouillage (« Jamais » sur une tablette fixe du bar), vocabulaire du
+   restaurant.
+7. Onglet **Carte** : importer la carte.
 
 ## Vérifier après une mise en ligne
 
@@ -65,7 +75,10 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 - sur téléphone : rien ne dépasse à droite, et le bouton micro est en haut ;
 - se connecter en barman : seuls Bar et Carte s'affichent. Dire « table 5, un café » répond
   « non autorisé pour Barman » ;
-- 5 mauvais codes PIN de suite : le compte est bloqué 30 s ;
+- 5 mauvais codes PIN de suite : le compte est bloqué 30 s, et l'événement apparaît dans le
+  journal de sécurité (Équipe) ;
+- encaisser une table : elle se ferme, le total apparaît dans Salle et dans les statistiques ;
+- « Exporter le service » : le fichier s'ouvre dans un tableur ;
 - dans les outils du navigateur (onglet Réseau), la page a bien l'en-tête `Content-Security-Policy`.
 
 ## Dépannage
@@ -82,7 +95,12 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 | L'écran affiche d'anciennes données | état gardé sur l'appareil | Carte → « Nouveau service », ou vider les données du site |
 | « Ouvrez l'application en https » | page ouverte par une adresse IP en http | utiliser l'adresse Vercel (https) ou `localhost` |
 | « Trop d'essais. Réessayez dans … s » | 5 mauvais codes PIN | attendre ; le directeur peut aussi donner un nouveau code dans Équipe |
-| Code PIN du directeur oublié | aucune récupération possible pour l'instant | un autre directeur change le code ; sinon, vider les données du site (efface l'équipe et le service) |
+| Code PIN du directeur oublié | — | sur l'écran du code PIN, « Code PIN oublié ? », puis le code de secours. Sinon, un autre directeur change le code dans Équipe. En dernier recours : vider les données du site (efface l'équipe et le service) |
+| Code de secours perdu | — | un directeur connecté en crée un nouveau : Équipe → Réglages → « Créer un nouveau code de secours » |
+| « Nouveau code PIN » à la connexion d'un directeur | son code n'a que 4 chiffres | en choisir un de 6 chiffres |
+| L'appli revient seule à l'écran de connexion | verrouillage automatique | Équipe → Réglages : allonger le délai, ou « Jamais » sur une tablette fixe |
+| « Trop de demandes, réessayez dans un instant » (429) très souvent | limite de débit atteinte | augmenter `LIMITE_PAR_MINUTE` dans Vercel si l'équipe est grande |
+| « Addition » absent du ticket | aucun article envoyé, ou poste sans le droit « encaisser » | envoyer la commande ; régler le poste dans Équipe |
 | « … : non autorisé pour … » | le poste n'a pas ce droit | le directeur règle le type de poste dans Équipe |
 | Une ressource ne se charge pas, avec une erreur « Content Security Policy » dans la console | ressource externe bloquée | voir `vercel.json` (c'est voulu, n'ajouter que le strict nécessaire) |
 

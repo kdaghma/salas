@@ -27,13 +27,14 @@ prévisible et couvert par des tests automatiques.
 
 | Fichier | Rôle | Dépend de |
 |---|---|---|
-| `index.html` | Structure de l'écran et toute la feuille de style (CSS) | — |
+| `index.html` | Structure de l'écran (aucun style en ligne) | `styles.css`, `app.js` |
+| `styles.css` | Toute la feuille de style | — |
 | `app.js` | Micro, appels serveur, affichage, gestes à la main, stockage local | `logique.js` |
 | `logique.js` | Règles du service. Sans navigateur ni IA, testable seul | — |
 | `comptes.js` | Comptes, types de poste, droits, écoute, règles des codes PIN. Testable seul | — |
 | `api/transcribe.js` | Fonction serveur : audio → texte (Voxtral) | `api/_commun.js` |
 | `api/comprendre.js` | Fonction serveur : texte → actions JSON (Mistral Small) + filtrage de la réponse (`nettoyer`) | `api/_commun.js` |
-| `api/_commun.js` | Vérification du code d'accès et de la clé. Le `_` empêche Vercel d'en faire une adresse publique | — |
+| `api/_commun.js` | Vérification du code d'accès et de la clé, limite de débit, taille des requêtes, erreurs génériques. Le `_` empêche Vercel d'en faire une adresse publique | — |
 | `carte-exemple.csv` | Carte de 20 produits pour tester | — |
 | `tests/test.mjs` | Tests automatiques (`node tests/test.mjs`) | `logique.js`, `comptes.js`, `api/comprendre.js` |
 | `vercel.json` | En-têtes de sécurité HTTP (CSP, anti-iframe…) | — |
@@ -54,6 +55,7 @@ etat = {
   tables: { "52": Table },      // tables ouvertes, rangées par numéro (chaîne)
   tickets: [Bon],               // bons envoyés au bar / en cuisine
   journal: [{ heure, type, detail }],  // trace de tout ce qui s'est passé
+  encaissements: [Encaissement],        // tables payées pendant le service
   compteur: 12,                 // sert à créer des ids uniques (L13, T14…)
 }
 ```
@@ -83,6 +85,16 @@ etat = {
 Les lignes et les messages du journal peuvent porter `par: "Léa"` : le nom de la personne
 connectée qui a fait l'action.
 
+**Encaissement** (créé par `encaisser`)
+```js
+{ heure: "ISO date", table: "52", montant: 92, mode: "carte" | "especes" | "autre",
+  articles: 4, couverts: 4, lignes: [{ nom, quantite }], par: "Léa" }
+```
+
+Une entrée de journal `pret` porte aussi `destination` et `minutes` (durée de préparation) : les
+statistiques la retrouvent même après la fermeture de la table. Un état enregistré par une
+ancienne version est complété au chargement par `migrerEtat()`.
+
 **Bon** (ticket bar / cuisine)
 ```js
 { id: "T9", table: "52", destination: "bar" | "cuisine", lignes: [Ligne],
@@ -97,8 +109,14 @@ Créée par `equipeInitiale()` dans `comptes.js` :
 equipe = {
   roles: [Role],                       // types de poste
   comptes: [{ id: "C2", nom: "Léa", roleId: "serveur", pinHash: "pbkdf2$150000$sel$empreinte" }],
-  reglages: { codeServeur: "…" },      // APP_CODE envoyé au serveur Vercel
+  reglages: {
+    codeServeur: "…",                  // APP_CODE envoyé au serveur Vercel
+    verrouillageMinutes: 15,           // 0 = jamais (DELAIS_VERROUILLAGE)
+    vocabulaire: "la maison = …",      // 30 lignes de 100 caractères au plus
+    secoursHash: "pbkdf2$…",           // code de secours du directeur, haché
+  },
   compteur: 7,
+  version: 2,                          // VERSION_EQUIPE : migrerEquipe() met à niveau les anciennes équipes
 }
 Role = { id: "serveur", nom: "Serveur", systeme?: true,
          droits: ["commander", "envoyer", …],      // voir DROITS
@@ -142,7 +160,8 @@ entend**. Pour une action faite **au doigt**, elle ne dit en plus que les priori
 | `etat` | l'objet `etat` complet |
 | `fil` | le journal affiché (80 dernières entrées) |
 | `equipe` | comptes, types de poste, réglages (codes PIN hachés uniquement) |
-| `verrous` | nombre d'échecs de code PIN par compte, et fin du blocage |
+| `verrous` | nombre d'échecs de code PIN par compte (et `secours` pour le code de secours), et fin du blocage |
+| `securite` | journal de sécurité (200 événements au plus) |
 | `code` | ancienne version : code d'accès, repris automatiquement dans `equipe.reglages` |
 | `tableCourante` | la table affichée dans le ticket |
 | `categorie` | la catégorie sélectionnée dans la caisse |
@@ -161,5 +180,8 @@ Le détail complet est dans [SECURITE.md](SECURITE.md). En résumé :
 - Tout texte affiché passe par `esc()` dans `app.js`, ce qui évite l'injection de HTML.
 - Un plat signalé pour une allergie ne part jamais sans confirmation explicite, et seuls les postes
   qui ont le droit « Confirmer un plat malgré une allergie » peuvent la donner.
-- Codes PIN hachés (PBKDF2), blocage après 5 échecs, droits vérifiés à chaque action.
+- Codes PIN hachés (PBKDF2), 6 chiffres pour un directeur, blocage après 5 échecs, code de
+  secours à usage unique, verrouillage automatique, droits vérifiés à chaque action.
+- Limite de débit sur l'API (30 appels par minute et par adresse).
+- Journal de sécurité visible par le directeur.
 - En-têtes de sécurité HTTP (`vercel.json`) et fichiers internes non publiés (`.vercelignore`).

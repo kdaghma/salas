@@ -78,7 +78,12 @@ export const numeroTableValide = (numero) => typeof numero === "string" && FORMA
 export const tableExiste = (etat, numero) => numeroTableValide(numero) && Object.hasOwn(etat.tables, numero);
 
 export function etatInitial(produits = []) {
-  return { produits, epuises: [], tables: {}, tickets: [], journal: [], compteur: 0 };
+  return { produits, epuises: [], tables: {}, tickets: [], journal: [], encaissements: [], compteur: 0 };
+}
+
+// Complète un état enregistré par une ancienne version de l'appli
+export function migrerEtat(etat) {
+  return { ...etatInitial(), ...etat, encaissements: Array.isArray(etat?.encaissements) ? etat.encaissements : [] };
 }
 
 // Version courte de la carte, envoyée à l'IA (pas de prix ni d'allergènes : inutile pour comprendre)
@@ -135,8 +140,13 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
     return Object.hasOwn(etat.tables, num) ? etat.tables[num] : null;
   };
 
-  for (const a of actions || []) {
-    switch (a.type) {
+  // « Non, pas un mojito, un spritz » : remplacer = annuler l'ancien produit puis commander le nouveau
+  const liste = (actions || []).flatMap((a) => (a?.type === "remplacer"
+    ? [{ type: "annuler", table: a.table, produit_id: a.produit_id, nom: a.nom, silencieux: true }, { type: "commande", table: a.table, lignes: a.lignes }]
+    : [a]));
+
+  for (const a of liste) {
+    switch (a?.type) {
       case "ouvrir_table": {
         const t = table(a.table);
         if (!t) { dire(2, "Numéro de table manquant.", "commande"); break; }
@@ -237,7 +247,8 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
         if (!t) { dire(2, "Table introuvable pour l'annulation.", "annulation"); break; }
         const p = trouverProduit(etat, a);
         if (!p) { dire(2, "Produit à annuler introuvable.", "annulation"); break; }
-        let i = t.enAttente.findIndex((x) => x.produitId === p.id);
+        // Pour une correction, on retire d'abord la ligne la plus récente
+        let i = a.silencieux ? t.enAttente.findLastIndex((x) => x.produitId === p.id) : t.enAttente.findIndex((x) => x.produitId === p.id);
         if (i >= 0) t.enAttente.splice(i, 1);
         else {
           i = t.envoyees.findIndex((x) => x.produitId === p.id);
@@ -300,9 +311,85 @@ export function marquerPret(etatSource, ticketId, maintenant = new Date().toISOS
   if (!ticket) return { etat, messages: [] };
   ticket.statut = "pret";
   ticket.pretA = maintenant;
-  etat.journal.push({ heure: maintenant, type: "pret", detail: `table ${ticket.table}, ${ticket.destination}`, ...(auteur ? { par: auteur } : {}) });
+  // La durée de préparation est gardée dans le journal : les statistiques la retrouvent même après l'encaissement
+  const minutes = Math.max(0, Math.round((new Date(maintenant) - new Date(ticket.heure)) / 60000));
+  etat.journal.push({ heure: maintenant, type: "pret", detail: `table ${ticket.table}, ${ticket.destination}`, destination: ticket.destination, minutes, ...(auteur ? { par: auteur } : {}) });
   const lieu = ticket.destination === "bar" ? "au bar" : "en cuisine";
   return { etat, messages: [{ priorite: 2, texte: `${ticket.table}, prête ${lieu}.`, categorie: ticket.destination === "bar" ? "pret_bar" : "pret_cuisine" }] };
+}
+
+// ---------- Addition et encaissement ----------
+export const MODES_PAIEMENT = { carte: "carte", especes: "espèces", autre: "autre moyen" };
+const arrondi = (n) => Math.round(n * 100) / 100;
+
+export function totalTable(etat, numero) {
+  if (!tableExiste(etat, numero)) return 0;
+  const t = etat.tables[numero];
+  const prix = (id) => etat.produits.find((p) => p.id === id)?.prix || 0;
+  return arrondi([...t.enAttente, ...t.envoyees].reduce((s, l) => s + prix(l.produitId) * l.quantite, 0));
+}
+
+// Encaisse la table puis la ferme. Refusé s'il reste des articles non envoyés.
+export function encaisser(etatSource, numero, mode, maintenant = new Date().toISOString(), auteur = null) {
+  const etat = structuredClone(etatSource);
+  etat.encaissements ||= [];
+  if (!tableExiste(etat, numero)) return { etat: etatSource, messages: [{ priorite: 2, texte: "Table introuvable.", categorie: "systeme" }] };
+  if (typeof mode !== "string" || !Object.hasOwn(MODES_PAIEMENT, mode)) return { etat: etatSource, messages: [{ priorite: 2, texte: "Moyen de paiement inconnu.", categorie: "systeme" }] };
+  const t = etat.tables[numero];
+  if (t.enAttente.length) return { etat: etatSource, messages: [{ priorite: 2, texte: `Table ${numero} : envoyez ou annulez d'abord les articles en attente.`, categorie: "commande" }] };
+  const montant = totalTable(etat, numero);
+  const articles = t.envoyees.reduce((s, l) => s + l.quantite, 0);
+  const lignes = t.envoyees.map((l) => ({ nom: l.nom, quantite: l.quantite }));
+  etat.encaissements.push({ heure: maintenant, table: numero, montant, mode, articles, couverts: t.couverts || null, lignes, ...(auteur ? { par: auteur } : {}) });
+  etat.journal.push({ heure: maintenant, type: "encaissement", detail: `table ${numero}, ${montant.toFixed(2)} €, ${MODES_PAIEMENT[mode]}`, ...(auteur ? { par: auteur } : {}) });
+  const ferme = fermerTable(etat, numero, maintenant, auteur);
+  return { etat: ferme, messages: [{ priorite: 3, texte: `Table ${numero} encaissée : ${montant.toFixed(2).replace(".", ",")} euros, ${MODES_PAIEMENT[mode]}.`, categorie: "commande" }] };
+}
+
+// ---------- Statistiques du service (pour le directeur) ----------
+export function statistiques(etat) {
+  const enc = etat.encaissements || [];
+  const ca = arrondi(enc.reduce((s, e) => s + e.montant, 0));
+  const parMode = Object.fromEntries(Object.keys(MODES_PAIEMENT).map((m) => [m, arrondi(enc.filter((e) => e.mode === m).reduce((s, e) => s + e.montant, 0))]));
+  const couverts = enc.reduce((s, e) => s + (e.couverts || 0), 0);
+  const attente = (destination) => {
+    const durees = etat.journal.filter((j) => j.type === "pret" && j.destination === destination && Number.isFinite(j.minutes)).map((j) => j.minutes);
+    return durees.length ? Math.round(durees.reduce((s, d) => s + d, 0) / durees.length) : null;
+  };
+  const compter = (types) => {
+    const n = {};
+    for (const j of etat.journal) if (types.includes(j.type)) { const nom = j.detail.split(",")[0]; n[nom] = (n[nom] || 0) + 1; }
+    return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nom, fois]) => ({ nom, fois }));
+  };
+  // Le plus demandé : tables encaissées + articles déjà envoyés des tables encore ouvertes
+  const vendus = {};
+  const lignesVendues = [...enc.flatMap((e) => e.lignes || []), ...Object.values(etat.tables).flatMap((t) => t.envoyees)];
+  for (const l of lignesVendues) vendus[l.nom] = (vendus[l.nom] || 0) + l.quantite;
+  return {
+    ca, parMode, tables: enc.length, couverts,
+    ticketMoyen: enc.length ? arrondi(ca / enc.length) : null,
+    parCouvert: couverts ? arrondi(ca / couverts) : null,
+    attenteBar: attente("bar"), attenteCuisine: attente("cuisine"),
+    ruptures: compter(["rupture", "rupture_evitee"]),
+    plusVendus: Object.entries(vendus).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nom, quantite]) => ({ nom, quantite })),
+  };
+}
+
+// ---------- Export du service (CSV pour un tableur) ----------
+// Une case qui commence par = + - @ serait exécutée comme une formule par le tableur
+// (injection de formule) : on la neutralise avec une apostrophe.
+export function celluleCSV(valeur) {
+  let v = String(valeur ?? "");
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+  return /[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+export function exportCSV(etat) {
+  const lignes = [["heure", "type", "detail", "par"]];
+  for (const j of etat.journal) lignes.push([j.heure, j.type, j.detail, j.par || ""]);
+  lignes.push([], ["encaissements"], ["heure", "table", "montant", "mode", "articles", "couverts", "par"]);
+  for (const e of etat.encaissements || []) lignes.push([e.heure, e.table, e.montant.toFixed(2).replace(".", ","), MODES_PAIEMENT[e.mode] || e.mode, e.articles, e.couverts ?? "", e.par || ""]);
+  return "\ufeff" + lignes.map((l) => l.map(celluleCSV).join(";")).join("\r\n");
 }
 
 export function fermerTable(etatSource, numero, maintenant = new Date().toISOString(), auteur = null) {

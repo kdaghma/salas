@@ -24,11 +24,15 @@ force brute, CSRF, fuite d'informations, etc.). À chaque modification :
 - vérifier le droit du poste pour toute action (`filtrerActions` / `autorise`) ;
 - ne jamais renvoyer de détail interne dans une erreur serveur, ne jamais exposer de clé ;
 - ne pas ajouter de ressource externe ni de dépendance sans nécessité (la CSP les bloque) ;
+- aucun style en ligne (`style="…"`, bloc `<style>`) : la CSP les bloque, tout va dans `styles.css` ;
+- tout export de données passe par `celluleCSV` (injection de formule) ;
+- noter les événements sensibles dans le journal de sécurité (`noter`), sans jamais y écrire un secret ;
 - ajouter un test pour le cas piégé, et mettre à jour `docs/SECURITE.md`.
 
 ## Règles techniques
 
-- Les droits et l'équipe sont dans `comptes.js`. Seul un directeur modifie l'équipe.
+- Les droits et l'équipe sont dans `comptes.js`. Seul un directeur modifie l'équipe. Un nouveau
+  droit ou réglage demande d'augmenter `VERSION_EQUIPE` et de compléter `migrerEquipe()`.
 - Les règles du service sont dans `logique.js` uniquement. L'IA ne fait que traduire la phrase en
   actions.
 - Une nouvelle action suit la liste de `docs/ACTIONS.md` (« Ajouter une nouvelle action »).
