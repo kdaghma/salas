@@ -1,8 +1,13 @@
-// Assistant de salle – jours 1 et 2
-// Voix -> texte (Voxtral) -> actions (Mistral Small) -> règles du service (logique.js) -> écran + oreillette
+// Assistant de salle
+// Voix -> texte (Voxtral) -> actions (Mistral Small) -> droits du poste (comptes.js)
+// -> règles du service (logique.js) -> écran + oreillette (filtrée selon le poste)
 import {
-  parserCSV, etatInitial, carteCompacte, appliquerActions, marquerPret, fermerTable,
+  parserCSV, etatInitial, carteCompacte, appliquerActions, marquerPret, fermerTable, tableExiste,
 } from "./logique.js";
+import {
+  DROITS, ECOUTES, DIRECTEUR, equipeInitiale, roleDe, peut, entend, vuesAutorisees, filtrerActions,
+  installer, enregistrerRole, supprimerRole, enregistrerCompte, supprimerCompte, enregistrerReglages, pinValide,
+} from "./comptes.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -13,19 +18,26 @@ const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 const ICONE_X = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
 // Teintes sourdes, une par catégorie, dans l'ordre de la carte
 const TEINTES = ["#3a3346", "#2b3c43", "#45392b", "#353f2e", "#46303a", "#2c3446", "#3e3a35", "#32373c", "#2f3b38", "#40353f"];
+const TAILLE_MAX_CSV = 1024 * 1024; // 1 Mo
 
-// ---------- Stockage local (sur ce téléphone uniquement ; partage entre téléphones = jour 3) ----------
+// ---------- Stockage local (sur cet appareil uniquement ; partage entre appareils = jour 3) ----------
 const lire = (cle, defaut) => { try { const v = localStorage.getItem(cle); return v ? JSON.parse(v) : defaut; } catch { return defaut; } };
 const ecrire = (cle, v) => { try { localStorage.setItem(cle, JSON.stringify(v)); } catch { /* stockage indisponible */ } };
 
 let etat = lire("etat", null) || etatInitial();
 let fil = lire("fil", []);                       // journal du service
-let code = lire("code", "");
+let equipe = lire("equipe", null) || equipeInitiale();
+let verrous = lire("verrous", {});                // échecs de code PIN, par compte
 let tableCourante = lire("tableCourante", null);  // table affichée dans le ticket
 let categorieActive = lire("categorie", null);
+let moi = null;                                   // compte connecté (jamais gardé après rechargement)
+let vueActive = "service";
 let produitEnSuspens = null;                      // produit touché avant d'avoir choisi une table
 let fermetureDemandee = null;                     // second appui pour fermer une table
 let annulationDemandee = null;                    // second appui pour tout annuler
+
+// Ancienne version : le code d'accès était rangé à part
+if (!equipe.reglages.codeServeur && lire("code", "")) equipe.reglages.codeServeur = lire("code", "");
 
 function sauver() {
   ecrire("etat", etat);
@@ -33,15 +45,54 @@ function sauver() {
   ecrire("tableCourante", tableCourante);
   ecrire("categorie", categorieActive);
 }
+const sauverEquipe = () => ecrire("equipe", equipe);
 
+const role = () => roleDe(equipe, moi);
+const autorise = (droit) => peut(role(), droit);
 const produit = (id) => etat.produits.find((p) => p.id === id);
 const categories = () => [...new Set(etat.produits.map((p) => p.categorie))];
 const teinte = (categorie) => TEINTES[Math.max(0, categories().indexOf(categorie)) % TEINTES.length];
-const table = () => (tableCourante && etat.tables[tableCourante]) || null;
+const table = () => (tableExiste(etat, tableCourante) ? etat.tables[tableCourante] : null);
+
+// ---------- Codes PIN : PBKDF2 avec sel aléatoire (jamais stockés en clair) ----------
+const ITERATIONS = 150000;
+const b64 = (octets) => btoa(String.fromCharCode(...new Uint8Array(octets)));
+const deB64 = (texte) => Uint8Array.from(atob(texte), (c) => c.charCodeAt(0));
+
+async function deriver(pin, sel, iterations) {
+  const cle = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: sel, iterations }, cle, 256);
+}
+
+async function hacherPin(pin) {
+  const sel = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${ITERATIONS}$${b64(sel)}$${b64(await deriver(pin, sel, ITERATIONS))}`;
+}
+
+async function verifierPin(pin, stocke) {
+  const [algo, iterations, sel, attendu] = String(stocke || "").split("$");
+  if (algo !== "pbkdf2") return false;
+  const obtenu = new Uint8Array(await deriver(pin, deB64(sel), Number(iterations)));
+  const ref = deB64(attendu);
+  let diff = obtenu.length ^ ref.length;
+  for (let i = 0; i < Math.min(obtenu.length, ref.length); i++) diff |= obtenu[i] ^ ref[i];
+  return diff === 0;
+}
+
+// Après 5 échecs : attente de 30 s, doublée à chaque nouvel échec (15 min au plus)
+const attenteRestante = (id) => Math.max(0, (verrous[id]?.jusqua || 0) - Date.now());
+function noterEchec(id) {
+  const v = verrous[id] || { echecs: 0, jusqua: 0 };
+  v.echecs += 1;
+  if (v.echecs >= 5) v.jusqua = Date.now() + Math.min(15 * 60000, 30000 * 2 ** (v.echecs - 5));
+  verrous[id] = v;
+  ecrire("verrous", verrous);
+}
+function effacerEchecs(id) { delete verrous[id]; ecrire("verrous", verrous); }
 
 // ---------- Appels serveur ----------
 async function appeler(chemin, options) {
-  const rep = await fetch(chemin, { ...options, headers: { ...(options.headers || {}), "X-Code-Acces": code } });
+  const rep = await fetch(chemin, { ...options, headers: { ...(options.headers || {}), "X-Code-Acces": equipe.reglages.codeServeur } });
   let data = {};
   try { data = await rep.json(); } catch { /* réponse vide */ }
   if (!rep.ok) throw new Error(data.erreur || "erreur " + rep.status);
@@ -50,11 +101,11 @@ async function appeler(chemin, options) {
 
 // ---------- Traitement d'une phrase ----------
 async function traiterPhrase(texte, origine = "voix") {
-  texte = texte.trim();
+  texte = texte.trim().slice(0, 500);
   if (!texte) return;
   ajouterAuFil({ type: "entendu", texte: `${origine === "voix" ? "Entendu" : "Tapé"} : « ${texte} »` });
   if (!etat.produits.length) {
-    annoncer([{ priorite: 2, texte: "Aucune carte chargée. Importez la carte dans l'onglet Carte." }]);
+    annoncer([{ priorite: 2, texte: "Aucune carte chargée. Importez la carte dans l'onglet Carte.", categorie: "systeme" }]);
     return;
   }
   statut("Compréhension…");
@@ -65,12 +116,13 @@ async function traiterPhrase(texte, origine = "voix") {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ texte, carte: carteCompacte(etat), tables: Object.keys(etat.tables) }),
     });
-    const resultat = appliquerActions(etat, actions);
+    const { autorisees, messages: refus } = filtrerActions(actions, role());
+    const resultat = appliquerActions(etat, autorisees, undefined, moi?.nom);
     etat = resultat.etat;
     // Le ticket affiché suit la dernière table dont on a parlé
-    const avecTable = [...(actions || [])].reverse().find((a) => a.table != null && etat.tables[String(a.table).trim()]);
+    const avecTable = [...autorisees].reverse().find((a) => tableExiste(etat, String(a.table ?? "").trim()));
     if (avecTable) tableCourante = String(avecTable.table).trim();
-    annoncer(resultat.messages);
+    annoncer([...refus, ...resultat.messages]);
     statut(`Compris en ${Math.round(performance.now() - t0)} ms`);
   } catch (e) {
     statut("Erreur : " + e.message);
@@ -79,10 +131,11 @@ async function traiterPhrase(texte, origine = "voix") {
   rendre();
 }
 
-// manuel = action faite au doigt : l'oreillette ne dit que l'important
+// L'oreillette ne dit que ce que ce poste doit entendre (réglé par le directeur).
+// manuel = action faite au doigt : en plus, seulement l'important (priorités 1 et 2).
 function annoncer(messages, { manuel = false } = {}) {
-  for (const m of messages) ajouterAuFil({ type: "message", priorite: m.priorite, texte: m.texte });
-  const aDire = manuel ? messages.filter((m) => m.priorite <= 2) : messages;
+  for (const m of messages) ajouterAuFil({ type: "message", priorite: m.priorite, texte: m.texte, categorie: m.categorie });
+  const aDire = messages.filter((m) => entend(role(), m.categorie) && (!manuel || m.priorite <= 2));
   if ($("voix").checked && aDire.length) parler(aDire.slice(0, 3).map((m) => m.texte).join(" "));
   sauver();
   rendreFil();
@@ -101,11 +154,18 @@ function parler(texte) {
 
 function statut(texte) { $("statut").textContent = texte; }
 
+// Toute action faite à la main passe aussi par le contrôle des droits
 function appliquerEtAnnoncer(actions, options = { manuel: true }) {
-  const resultat = appliquerActions(etat, actions);
+  const { autorisees, messages: refus } = filtrerActions(actions, role());
+  const resultat = appliquerActions(etat, autorisees, undefined, moi?.nom);
   etat = resultat.etat;
-  annoncer(resultat.messages, options);
+  annoncer([...refus, ...resultat.messages], options);
   rendre();
+}
+
+function refuser(droit) {
+  const nom = DROITS.find((d) => d.id === droit)?.nom || droit;
+  annoncer([{ priorite: 2, texte: `${nom} : non autorisé pour ${role()?.nom || "ce poste"}.`, categorie: "systeme" }], { manuel: true });
 }
 
 // ---------- Micro : maintenir pour parler ----------
@@ -156,8 +216,9 @@ async function envoyerAudio() {
 
 // ---------- Affichage ----------
 function rendre() {
-  if (tableCourante && !etat.tables[tableCourante]) tableCourante = null;
-  rendreFil(); rendreCaisse(); rendreTicket(); rendreSalle(); rendreBons("bar"); rendreBons("cuisine"); rendreCarte(); rendreCompteurs();
+  if (!moi) return;
+  if (tableCourante && !tableExiste(etat, tableCourante)) tableCourante = null;
+  rendreFil(); rendreCaisse(); rendreTicket(); rendreSalle(); rendreBons("bar"); rendreBons("cuisine"); rendreCarte(); rendreCompteurs(); rendreEquipe();
 }
 
 function rendreFil() {
@@ -185,7 +246,7 @@ function rendreCaisse() {
   if (!etat.produits.length) {
     $("titre-categorie").textContent = "Carte";
     $("nb-categorie").textContent = "";
-    $("tuiles").innerHTML = `<div class="vide" style="grid-column:1/-1">Aucune carte chargée.<br><br><button class="btn" data-aller="carte">Importer la carte</button></div>`;
+    $("tuiles").innerHTML = `<div class="vide" style="grid-column:1/-1">Aucune carte chargée.${autorise("carte") ? `<br><br><button class="btn" data-aller="carte">Importer la carte</button>` : ""}</div>`;
     return;
   }
 
@@ -227,11 +288,11 @@ function ligneHTML({ ligne: l, quantite }, envoye) {
     <div>
       <div class="nom">${esc(l.nom)}</div>
       ${details ? `<div class="detail">${esc(details)}</div>` : ""}
-      ${l.aPreciser ? `<button class="preciser" data-preciser="${esc(l.produitId)}">Préciser : ${esc(p?.formats.join(" ou ") || "format")}</button>` : ""}
+      ${l.aPreciser && autorise("commander") ? `<button class="preciser" data-preciser="${esc(l.produitId)}">Préciser : ${esc(p?.formats.join(" ou ") || "format")}</button>` : ""}
       ${l.alerte ? `<div class="detail alerte">Allergène : ${esc(l.alerte.join(", "))}${l.confirme ? " · vérifié" : ""}</div>` : ""}
     </div>
     <span class="prix num">${p?.prix != null ? montant(p.prix * quantite) : ""}</span>
-    <button class="suppr" data-annuler="${esc(l.produitId)}" aria-label="Annuler ${esc(l.nom)}">${ICONE_X}</button>
+    ${autorise("annuler") ? `<button class="suppr" data-annuler="${esc(l.produitId)}" aria-label="Annuler ${esc(l.nom)}">${ICONE_X}</button>` : "<span></span>"}
   </div>`;
 }
 
@@ -244,11 +305,13 @@ function rendreTicket() {
   zoneAllergies.hidden = !t?.allergies.length;
   if (t?.allergies.length) zoneAllergies.innerHTML = `Allergies ${t.allergies.map((a) => `<span class="tag">${esc(a)}</span>`).join("")}`;
 
+  const zoneActions = $("actions-table");
   if (!t) {
     $("lignes-table").innerHTML = `<div class="pt-vide">Aucune table sélectionnée.<br>Touchez « Choisir une table » ou dites « table 52, 4 personnes ».</div>`;
     $("detail-total").textContent = "";
     $("total-table").textContent = montant(0) + " €";
-    $("actions-table").innerHTML = `<button class="principal" data-ouvrir>Ouvrir une table</button>`;
+    zoneActions.innerHTML = autorise("commander") ? `<button class="principal" data-ouvrir>Ouvrir une table</button>` : "";
+    zoneActions.hidden = !zoneActions.innerHTML;
     return;
   }
 
@@ -261,18 +324,20 @@ function rendreTicket() {
   const articles = toutes.reduce((s, l) => s + l.quantite, 0);
   const total = toutes.reduce((s, l) => s + (produit(l.produitId)?.prix || 0) * l.quantite, 0);
   const annuler = annulationDemandee === t.numero;
-  $("detail-total").innerHTML = articles
-    ? `${pluriel(articles, "article")} · <button class="tout-annuler ${annuler ? "confirmer" : ""}" data-tout-annuler>${annuler ? "Confirmer : tout annuler" : "Tout annuler"}</button>`
-    : "";
+  $("detail-total").innerHTML = !articles ? "" : pluriel(articles, "article") + (autorise("annuler_tout")
+    ? ` · <button class="tout-annuler ${annuler ? "confirmer" : ""}" data-tout-annuler>${annuler ? "Confirmer : tout annuler" : "Tout annuler"}</button>`
+    : "");
   $("total-table").textContent = montant(total) + " €";
 
   const nbAEnvoyer = t.enAttente.reduce((s, l) => s + l.quantite, 0);
   const aConfirmer = t.enAttente.some((l) => l.alerte && !l.confirme);
   const fermer = fermetureDemandee === t.numero;
-  $("actions-table").innerHTML = `
-    <button class="${fermer ? "danger" : ""}" data-fermer-table>${fermer ? "Confirmer la fermeture" : "Fermer la table"}</button>
-    ${aConfirmer ? `<button class="danger" data-confirmer>Allergie vérifiée</button>` : ""}
-    <button class="principal" data-envoyer ${nbAEnvoyer ? "" : "disabled"}>Envoyer${nbAEnvoyer ? ` (${nbAEnvoyer})` : ""}</button>`;
+  zoneActions.innerHTML = [
+    autorise("fermer_table") ? `<button class="${fermer ? "danger" : ""}" data-fermer-table>${fermer ? "Confirmer la fermeture" : "Fermer la table"}</button>` : "",
+    aConfirmer && autorise("confirmer_allergie") ? `<button class="danger" data-confirmer>Allergie vérifiée</button>` : "",
+    autorise("envoyer") ? `<button class="principal" data-envoyer ${nbAEnvoyer ? "" : "disabled"}>Envoyer${nbAEnvoyer ? ` (${nbAEnvoyer})` : ""}</button>` : "",
+  ].join("");
+  zoneActions.hidden = !zoneActions.innerHTML;
 }
 
 function rendreSalle() {
@@ -300,10 +365,12 @@ function rendreSalle() {
 }
 
 function rendreBons(destination) {
+  if (!moi) return;
   const bons = etat.tickets
     .filter((t) => t.destination === destination)
     .sort((a, b) => (a.statut === b.statut ? a.heure.localeCompare(b.heure) : a.statut === "pret" ? 1 : -1));
   const aFaire = bons.filter((b) => b.statut !== "pret").length;
+  const peutMarquer = autorise("bons_" + destination);
   $("resume-" + destination).textContent = bons.length ? `${aFaire} à préparer` : "";
   $("tickets-" + destination).innerHTML = bons.length
     ? bons.map((t) => {
@@ -317,13 +384,15 @@ function rendreBons(destination) {
               ${details ? `<span class="detail">${esc(details)}</span>` : ""}
               ${l.alerte ? `<span class="detail alerte">Allergène : ${esc(l.alerte.join(", "))}</span>` : ""}</span></li>`;
           }).join("")}</ul>
-          ${pret ? `<div class="pret-le num">Prêt à ${heure(t.pretA)}</div>` : `<button class="pret-btn" data-pret="${esc(t.id)}">Prêt</button>`}
+          ${pret ? `<div class="pret-le num">Prêt à ${heure(t.pretA)}</div>` : peutMarquer ? `<button class="pret-btn" data-pret="${esc(t.id)}">Prêt</button>` : ""}
         </article>`;
       }).join("")
     : `<p class="vide" style="grid-column:1/-1">Aucun bon pour le moment.</p>`;
 }
 
 function rendreCarte() {
+  $("bloc-import").hidden = !autorise("carte");
+  const ruptures = autorise("ruptures");
   $("nb-produits").textContent = etat.produits.length ? pluriel(etat.produits.length, "produit") : "";
   $("table-produits").innerHTML = etat.produits.length
     ? `<tr><th>Produit</th><th class="masquable">Catégorie</th><th class="masquable">Allergènes</th><th class="droite">Prix</th><th></th></tr>` +
@@ -334,7 +403,7 @@ function rendreCarte() {
           <td class="masquable doux">${esc(p.categorie)}</td>
           <td class="masquable doux">${esc(p.allergenes.join(", ")) || "—"}</td>
           <td class="droite num">${p.prix != null ? montant(p.prix) + " €" : ""}</td>
-          <td class="droite"><button class="btn petit ${epuise ? "principal" : ""}" data-epuise="${esc(p.id)}">${epuise ? "Remettre en vente" : "Épuisé"}</button></td>
+          <td class="droite">${ruptures ? `<button class="btn petit ${epuise ? "principal" : ""}" data-epuise="${esc(p.id)}">${epuise ? "Remettre en vente" : "Épuisé"}</button>` : epuise ? `<span class="doux">Épuisé</span>` : ""}</td>
         </tr>`;
       }).join("")
     : `<tr><td class="vide">Aucune carte chargée.</td></tr>`;
@@ -348,8 +417,152 @@ function rendreCompteurs() {
   }
 }
 
+// ---------- Équipe (directeur uniquement) ----------
+const nomDroit = (id) => DROITS.find((d) => d.id === id)?.nom || id;
+const nomEcoute = (id) => ECOUTES.find((e) => e.id === id)?.nom || id;
+
+function rendreEquipe() {
+  if (role()?.id !== DIRECTEUR) return;
+  const comptes = [...equipe.comptes].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  $("resume-equipe").textContent = `${pluriel(comptes.length, "compte")} · ${pluriel(equipe.roles.length, "type")} de poste`;
+  $("liste-comptes").innerHTML = `<tr><th>Nom</th><th>Type de poste</th><th></th></tr>` + comptes.map((c) => `
+    <tr>
+      <td><div class="nom">${esc(c.nom)}${c.id === moi.id ? ` <span class="doux">(vous)</span>` : ""}</div></td>
+      <td class="doux">${esc(roleDe(equipe, c)?.nom || "—")}</td>
+      <td class="droite"><button class="btn petit" data-modifier-compte="${esc(c.id)}">Modifier</button></td>
+    </tr>`).join("");
+  $("liste-roles").innerHTML = equipe.roles.map((r) => {
+    const n = equipe.comptes.filter((c) => c.roleId === r.id).length;
+    const droits = r.id === DIRECTEUR ? "Tous les droits, plus l'équipe et les réglages" : r.droits.map(nomDroit).join(" · ") || "Aucun droit";
+    return `<article class="poste">
+      <header><strong>${esc(r.nom)}</strong><span class="doux">${pluriel(n, "compte")}</span></header>
+      <p class="poste-titre">Droits</p><p>${esc(droits)}</p>
+      <p class="poste-titre">Entend dans l'oreillette</p><p>${esc(r.ecoute.map(nomEcoute).join(" · ") || "Rien (sauf les messages système)")}</p>
+      <button class="btn petit" data-modifier-role="${esc(r.id)}">Modifier</button>
+    </article>`;
+  }).join("");
+  if (document.activeElement !== $("reglage-code")) $("reglage-code").value = "";
+  $("etat-code").textContent = equipe.reglages.codeServeur ? "Code enregistré sur cet appareil." : "Aucun code : la voix ne fonctionnera pas.";
+}
+
+// Le résultat d'une modification de l'équipe : enregistrer, ou afficher l'erreur
+function appliquerEquipe(resultat, zoneErreur) {
+  if (resultat.erreur) { zoneErreur.textContent = resultat.erreur; return false; }
+  equipe = resultat.equipe;
+  moi = equipe.comptes.find((c) => c.id === moi.id) || null;
+  sauverEquipe();
+  appliquerVues();
+  rendre();
+  return true;
+}
+
+// Deux appuis pour supprimer
+function confirmerSuppression(bouton) {
+  if (bouton.dataset.confirme) return true;
+  bouton.dataset.confirme = "1";
+  bouton.textContent = "Confirmer la suppression";
+  return false;
+}
+
+function ouvrirCompte(id) {
+  const c = id ? equipe.comptes.find((x) => x.id === id) : null;
+  $("dlg-compte-titre").textContent = c ? `Modifier ${c.nom}` : "Nouveau compte";
+  $("compte-nom").value = c?.nom || "";
+  $("compte-role").innerHTML = equipe.roles.map((r) => `<option value="${esc(r.id)}" ${r.id === (c?.roleId || "serveur") ? "selected" : ""}>${esc(r.nom)}</option>`).join("");
+  $("compte-pin").value = "";
+  $("compte-pin").required = !c;
+  $("compte-pin").placeholder = c ? "Laisser vide pour ne pas changer" : "4 à 6 chiffres";
+  $("compte-erreur").textContent = "";
+  const supprimer = $("compte-supprimer");
+  supprimer.hidden = !c || c.id === moi.id;
+  delete supprimer.dataset.confirme;
+  supprimer.textContent = "Supprimer";
+  $("form-compte").dataset.id = c?.id || "";
+  $("dlg-compte").showModal();
+}
+
+function casesHTML(liste, coches, nom, desactive) {
+  return liste.map((x) => `<label class="case ${desactive ? "desactivee" : ""}">
+    <input type="checkbox" name="${nom}" value="${esc(x.id)}" ${coches.includes(x.id) ? "checked" : ""} ${desactive ? "disabled" : ""}>
+    <span><b>${esc(x.nom)}</b>${x.detail ? `<small>${esc(x.detail)}</small>` : ""}</span>
+  </label>`).join("");
+}
+
+function ouvrirRole(id) {
+  const r = id ? equipe.roles.find((x) => x.id === id) : null;
+  const directeur = r?.id === DIRECTEUR;
+  $("dlg-role-titre").textContent = r ? `Modifier « ${r.nom} »` : "Nouveau type de poste";
+  $("role-nom").value = r?.nom || "";
+  $("role-droits").innerHTML = (directeur ? `<p class="note">Le directeur a toujours tous les droits.</p>` : "") +
+    casesHTML(DROITS, directeur ? DROITS.map((d) => d.id) : r?.droits || [], "droit", directeur);
+  $("role-ecoute").innerHTML = casesHTML(ECOUTES, r?.ecoute || [], "ecoute", false);
+  $("role-erreur").textContent = "";
+  const supprimer = $("role-supprimer");
+  supprimer.hidden = !r || directeur;
+  delete supprimer.dataset.confirme;
+  supprimer.textContent = "Supprimer";
+  $("form-role").dataset.id = r?.id || "";
+  $("dlg-role").showModal();
+}
+
+$("btn-nouveau-compte").addEventListener("click", () => ouvrirCompte(null));
+$("btn-nouveau-role").addEventListener("click", () => ouvrirRole(null));
+$("liste-comptes").addEventListener("click", (e) => { const b = e.target.closest("[data-modifier-compte]"); if (b) ouvrirCompte(b.dataset.modifierCompte); });
+$("liste-roles").addEventListener("click", (e) => { const b = e.target.closest("[data-modifier-role]"); if (b) ouvrirRole(b.dataset.modifierRole); });
+
+$("form-compte").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pin = $("compte-pin").value.trim();
+  if (pin) {
+    const probleme = pinValide(pin);
+    if (probleme) { $("compte-erreur").textContent = probleme; return; }
+  }
+  const resultat = enregistrerCompte(equipe, moi, {
+    id: $("form-compte").dataset.id || null,
+    nom: $("compte-nom").value,
+    roleId: $("compte-role").value,
+    pinHash: pin ? await hacherPin(pin) : null,
+  });
+  if (appliquerEquipe(resultat, $("compte-erreur"))) $("dlg-compte").close();
+});
+
+$("compte-supprimer").addEventListener("click", (e) => {
+  if (!confirmerSuppression(e.currentTarget)) return;
+  if (appliquerEquipe(supprimerCompte(equipe, moi, $("form-compte").dataset.id), $("compte-erreur"))) $("dlg-compte").close();
+});
+
+$("form-role").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const coches = (nom) => [...$("form-role").querySelectorAll(`input[name="${nom}"]:checked`)].map((x) => x.value);
+  const resultat = enregistrerRole(equipe, moi, { id: $("form-role").dataset.id || null, nom: $("role-nom").value, droits: coches("droit"), ecoute: coches("ecoute") });
+  if (appliquerEquipe(resultat, $("role-erreur"))) $("dlg-role").close();
+});
+
+$("role-supprimer").addEventListener("click", (e) => {
+  if (!confirmerSuppression(e.currentTarget)) return;
+  if (appliquerEquipe(supprimerRole(equipe, moi, $("form-role").dataset.id), $("role-erreur"))) $("dlg-role").close();
+});
+
+$("form-reglages").addEventListener("submit", (e) => {
+  e.preventDefault();
+  $("reglages-erreur").textContent = "";
+  if (appliquerEquipe(enregistrerReglages(equipe, moi, { codeServeur: $("reglage-code").value }), $("reglages-erreur"))) {
+    $("reglage-code").value = "";
+    $("reglages-erreur").textContent = "";
+  }
+});
+
 // ---------- Navigation ----------
+function appliquerVues() {
+  const vues = vuesAutorisees(role());
+  document.querySelectorAll("#onglets button").forEach((b) => { b.hidden = !vues.includes(b.dataset.vue); });
+  allerA(vues.includes(vueActive) ? vueActive : vues[0] || "aucune");
+}
+
 function allerA(vue) {
+  const vues = vuesAutorisees(role());
+  if (vue !== "aucune" && !vues.includes(vue)) return;
+  vueActive = vue;
   document.querySelectorAll("#onglets button").forEach((x) => x.classList.toggle("actif", x.dataset.vue === vue));
   document.querySelectorAll("main > section").forEach((s) => { s.hidden = s.id !== "vue-" + vue; });
 }
@@ -386,12 +599,14 @@ $("tuiles").addEventListener("click", (e) => {
 
 function ajouterProduit(p, format) {
   if (!p) return;
+  if (!autorise("commander")) { refuser("commander"); return; }
   if (!table()) { produitEnSuspens = p; ouvrirChoixTable(); return; }
   if (!format && p.formats.length > 1 && !etat.epuises.includes(p.id)) { ouvrirChoixFormat(p); return; }
   appliquerEtAnnoncer([{ type: "commande", table: tableCourante, lignes: [{ produit_id: p.id, quantite: 1, format }] }]);
 }
 
 function ouvrirChoixFormat(p) {
+  if (!p) return;
   $("dlg-format-titre").textContent = p.nom;
   $("dlg-formats").innerHTML = p.formats.map((f) => `<button data-format="${esc(f)}">${esc(f)}</button>`).join("");
   $("dlg-formats").dataset.produit = p.id;
@@ -409,6 +624,7 @@ function ouvrirChoixTable() {
   const tables = Object.keys(etat.tables).sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
   $("dlg-tables-bloc").hidden = !tables.length;
   $("dlg-tables").innerHTML = tables.map((n) => `<button data-choisir="${esc(n)}" class="${n === tableCourante ? "actif" : ""}">${esc(n)}</button>`).join("");
+  $("bloc-ouvrir").hidden = !autorise("commander");
   $("form-ouvrir").reset();
   $("dlg-table").showModal();
 }
@@ -436,10 +652,8 @@ $("form-ouvrir").addEventListener("submit", (e) => {
   const numero = $("nv-numero").value.trim();
   if (!numero) return;
   const couverts = parseInt($("nv-couverts").value, 10);
-  const resultat = appliquerActions(etat, [{ type: "ouvrir_table", table: numero, couverts: couverts > 0 ? couverts : undefined }]);
-  etat = resultat.etat;
-  annoncer(resultat.messages, { manuel: true });
-  tableChoisie(numero);
+  appliquerEtAnnoncer([{ type: "ouvrir_table", table: numero, couverts: couverts > 0 ? couverts : undefined }]);
+  if (tableExiste(etat, numero)) tableChoisie(numero);
 });
 
 $("dlg-table").addEventListener("close", () => { produitEnSuspens = null; });
@@ -471,6 +685,7 @@ $("actions-table").addEventListener("click", (e) => {
   if (e.target.closest("[data-envoyer]")) appliquerEtAnnoncer([{ type: "envoyer", table: t }]);
   if (e.target.closest("[data-confirmer]")) appliquerEtAnnoncer([{ type: "envoyer", table: t, confirmer: true }]);
   if (e.target.closest("[data-fermer-table]")) {
+    if (!autorise("fermer_table")) { refuser("fermer_table"); return; }
     // Pas de fenêtre « confirm » (bloquante sur iPhone) : on demande un second appui
     if (fermetureDemandee !== t) {
       fermetureDemandee = t;
@@ -479,7 +694,7 @@ $("actions-table").addEventListener("click", (e) => {
       return;
     }
     fermetureDemandee = null;
-    etat = fermerTable(etat, t);
+    etat = fermerTable(etat, t, undefined, moi.nom);
     tableCourante = null;
     sauver();
     rendre();
@@ -508,7 +723,8 @@ for (const destination of ["bar", "cuisine"]) {
   $("tickets-" + destination).addEventListener("click", (e) => {
     const b = e.target.closest("[data-pret]");
     if (!b) return;
-    const resultat = marquerPret(etat, b.dataset.pret);
+    if (!autorise("bons_" + destination)) { refuser("bons_" + destination); return; }
+    const resultat = marquerPret(etat, b.dataset.pret, undefined, moi.nom);
     etat = resultat.etat;
     annoncer(resultat.messages);
     rendre();
@@ -523,18 +739,21 @@ $("table-produits").addEventListener("click", (e) => {
 });
 
 function chargerCarte(texte) {
+  if (!autorise("carte")) { refuser("carte"); return; }
   const { produits, erreurs } = parserCSV(texte);
-  $("erreurs-csv").textContent = erreurs.join(" · ");
+  $("erreurs-csv").textContent = erreurs.slice(0, 10).join(" · ");
   if (!produits.length) return;
   etat = { ...etat, produits, epuises: etat.epuises.filter((id) => produits.some((p) => p.id === id)) };
-  annoncer([{ priorite: 3, texte: `Carte chargée : ${produits.length} produits.` }]);
+  annoncer([{ priorite: 3, texte: `Carte chargée : ${produits.length} produits.`, categorie: "systeme" }]);
   rendre();
 }
 
 $("fichier-csv").addEventListener("change", async (e) => {
   const fichier = e.target.files[0];
-  if (fichier) chargerCarte(await fichier.text());
   e.target.value = "";
+  if (!fichier) return;
+  if (fichier.size > TAILLE_MAX_CSV) { $("erreurs-csv").textContent = "Fichier trop gros (1 Mo au maximum)."; return; }
+  chargerCarte(await fichier.text());
 });
 
 $("btn-exemple").addEventListener("click", async () => {
@@ -543,6 +762,7 @@ $("btn-exemple").addEventListener("click", async () => {
 });
 
 $("btn-reinit").addEventListener("click", (e) => {
+  if (!autorise("carte")) { refuser("carte"); return; }
   const b = e.currentTarget;
   if (!b.dataset.confirme) { b.dataset.confirme = "1"; b.textContent = "Confirmer : tout effacer (la carte est gardée)"; return; }
   etat = etatInitial(etat.produits);
@@ -554,21 +774,121 @@ $("btn-reinit").addEventListener("click", (e) => {
   rendre();
 });
 
-// ---------- Démarrage ----------
-$("code").value = code;
-$("btn-start").addEventListener("click", async () => {
-  code = $("code").value.trim();
-  ecrire("code", code);
+// ---------- Connexion ----------
+let compteChoisi = null;
+let pinSaisi = "";
+
+function afficherEcran(nom) {
+  for (const id of ["ecran-installation", "ecran-connexion", "ecran-pin"]) $(id).hidden = id !== nom;
+  $("depart").hidden = false;
+}
+
+function ecranAccueil() {
+  if (!window.crypto?.subtle) {
+    afficherEcran("ecran-connexion");
+    $("personnes").innerHTML = `<p class="erreurs">Ouvrez l'application en https (adresse sécurisée) : les codes PIN ne peuvent pas être vérifiés autrement.</p>`;
+    return;
+  }
+  if (!equipe.comptes.length) { afficherEcran("ecran-installation"); return; }
+  afficherEcran("ecran-connexion");
+  const comptes = [...equipe.comptes].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  $("personnes").innerHTML = comptes.map((c) =>
+    `<button class="personne" data-compte="${esc(c.id)}"><b>${esc(c.nom)}</b><span>${esc(roleDe(equipe, c)?.nom || "")}</span></button>`
+  ).join("");
+}
+
+$("form-installation").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pin = $("inst-pin").value.trim();
+  const erreur = $("erreur-installation");
+  const probleme = pinValide(pin);
+  if (probleme) { erreur.textContent = probleme; return; }
+  if (pin !== $("inst-pin2").value.trim()) { erreur.textContent = "Les deux codes PIN ne sont pas identiques."; return; }
+  const resultat = installer(equipe, { nom: $("inst-nom").value, pinHash: await hacherPin(pin), codeServeur: $("inst-code").value });
+  if (resultat.erreur) { erreur.textContent = resultat.erreur; return; }
+  equipe = resultat.equipe;
+  sauverEquipe();
+  ouvrirSession(equipe.comptes[0]);
+});
+
+$("personnes").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-compte]");
+  if (!b) return;
+  compteChoisi = equipe.comptes.find((c) => c.id === b.dataset.compte);
+  pinSaisi = "";
+  $("pin-nom").textContent = compteChoisi.nom;
+  $("pin-role").textContent = roleDe(equipe, compteChoisi)?.nom || "";
+  $("erreur-pin").textContent = "";
+  rendrePin();
+  afficherEcran("ecran-pin");
+});
+
+function rendrePin() {
+  $("points-pin").innerHTML = Array.from({ length: 6 }, (_, i) => `<span class="${i < pinSaisi.length ? "plein" : ""}"></span>`).join("");
+}
+
+async function validerPin() {
+  const attente = attenteRestante(compteChoisi.id);
+  if (attente) { $("erreur-pin").textContent = `Trop d'essais. Réessayez dans ${Math.ceil(attente / 1000)} s.`; return; }
+  if (pinSaisi.length < 4) return;
+  const ok = await verifierPin(pinSaisi, compteChoisi.pinHash);
+  pinSaisi = "";
+  rendrePin();
+  if (!ok) {
+    noterEchec(compteChoisi.id);
+    const bloque = attenteRestante(compteChoisi.id);
+    $("erreur-pin").textContent = bloque ? `Code incorrect. Compte bloqué ${Math.ceil(bloque / 1000)} s.` : "Code incorrect.";
+    return;
+  }
+  effacerEchecs(compteChoisi.id);
+  ouvrirSession(compteChoisi);
+}
+
+function touchePin(touche) {
+  $("erreur-pin").textContent = "";
+  if (touche === "effacer") pinSaisi = pinSaisi.slice(0, -1);
+  else if (touche === "valider") { validerPin(); return; }
+  else if (/^\d$/.test(touche) && pinSaisi.length < 6) pinSaisi += touche;
+  rendrePin();
+}
+
+$("pave").addEventListener("click", (e) => { const b = e.target.closest("[data-touche]"); if (b) touchePin(b.dataset.touche); });
+document.addEventListener("keydown", (e) => {
+  if ($("ecran-pin").hidden || $("depart").hidden) return;
+  if (/^\d$/.test(e.key)) touchePin(e.key);
+  else if (e.key === "Backspace") touchePin("effacer");
+  else if (e.key === "Enter") touchePin("valider");
+});
+$("pin-retour").addEventListener("click", () => { compteChoisi = null; pinSaisi = ""; ecranAccueil(); });
+
+async function ouvrirSession(compte) {
+  moi = compte;
+  compteChoisi = null;
+  $("depart").hidden = true;
+  for (const id of ["form-installation"]) $(id).reset();
+  $("nom-utilisateur").textContent = moi.nom;
+  $("role-utilisateur").textContent = role()?.nom || "";
+  appliquerVues();
+  rendre();
   try {
-    // L'iPhone exige un appui pour autoriser le micro et le son
+    // L'iPhone exige un appui pour autoriser le micro et le son : la connexion en est un
     flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch {
     flux = null;
     statut("Micro indisponible : utilisez le clavier.");
   }
-  parler("Service démarré.");
-  $("depart").hidden = true;
-});
+  parler(`Bonjour ${moi.nom}.`);
+}
+
+function verrouiller() {
+  moi = null;
+  flux?.getTracks().forEach((t) => t.stop());
+  flux = null;
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  ecranAccueil();
+}
+
+$("utilisateur").addEventListener("click", verrouiller);
 
 const bouton = $("btn-parler");
 bouton.addEventListener("pointerdown", demarrer);
@@ -582,4 +902,4 @@ setInterval(majHorloge, 1000);
 // Les minutes d'attente des bons avancent toutes seules
 setInterval(() => { rendreBons("bar"); rendreBons("cuisine"); }, 30000);
 majHorloge();
-rendre();
+ecranAccueil();

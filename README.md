@@ -12,10 +12,23 @@ Ce que fait cette version :
   - signaler une rupture (« plus de côtes-du-rhône ») et proposer une alternative de la même catégorie, au prix le plus proche ;
   - remettre un produit en vente (« côtes-du-rhône réapprovisionné ») ;
   - noter une allergie (« table 8, sans gluten ») : alerte prioritaire, et **aucun plat signalé ne part sans confirmation** (« envoie quand même »).
-- Une interface de caisse avec 5 onglets : Service, Salle, Bar, Cuisine, Carte.
+- Une interface de caisse avec 6 onglets : Service, Salle, Bar, Cuisine, Carte, Équipe.
+- **Des comptes pour toute l'équipe** : connexion par nom et code PIN. Chaque type de poste
+  (Directeur, Responsable de salle, Serveur, Barman, Cuisinier, ou un poste personnalisé) a ses
+  **droits** et sa liste de ce qu'il **entend dans l'oreillette**. Seul le directeur règle l'équipe,
+  les droits et les paramètres.
 - Un **mode classique** : tout ce que fait la voix se fait aussi à la main (envoyer, annuler, épuisé, fermer la table).
 
 Limite volontaire : les données restent sur **un seul téléphone**. Le partage entre plusieurs téléphones (serveur ↔ barman) arrive au jour 3 avec Supabase.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) : comment l'appli est construite, l'état, la sécurité
+- [Actions](docs/ACTIONS.md) : tout ce que l'appli comprend, et comment en ajouter
+- [Interface](docs/INTERFACE.md) : le design, les écrans, où modifier quoi
+- [Maintenance](docs/MAINTENANCE.md) : tester, mettre en ligne, dépanner
+- [Sécurité](docs/SECURITE.md) : les protections en place, les limites, la liste de contrôle
+- [Historique](CHANGELOG.md) : ce qui a changé à chaque version
 
 ## Fichiers
 
@@ -24,11 +37,16 @@ Limite volontaire : les données restent sur **un seul téléphone**. Le partage
 | `index.html` | L'écran (style caisse sombre) |
 | `app.js` | Micro, appels serveur, affichage, boutons |
 | `logique.js` | Les règles du service (testables sans navigateur ni IA) |
+| `comptes.js` | Comptes, types de poste, droits, écoute |
 | `api/transcribe.js` | Voix → texte (Voxtral) |
 | `api/comprendre.js` | Texte → actions JSON (Mistral Small) |
 | `api/_commun.js` | Vérification du code d'accès (non publié comme adresse) |
 | `carte-exemple.csv` | Une carte de 20 produits pour tester |
-| `tests/test.mjs` | 13 tests automatiques |
+| `tests/test.mjs` | 24 tests automatiques |
+| `vercel.json` / `.vercelignore` | En-têtes de sécurité / fichiers jamais publiés |
+| `docs/` | Documentation complète (architecture, actions, interface, maintenance) |
+| `CHANGELOG.md` | Historique des versions |
+| `CLAUDE.md` | Règles de maintenance du projet |
 
 ## Mise à jour sur Vercel
 
@@ -39,7 +57,7 @@ Variable facultative : `MISTRAL_MODEL` (par défaut `mistral-small-latest`).
 
 ## Tester
 
-1. Ouvrez l'adresse Vercel, tapez le code d'accès, appuyez sur « Commencer le service ».
+1. Ouvrez l'adresse Vercel. La première fois, créez le compte directeur (nom, code PIN, code d'accès). Ensuite, touchez votre nom et tapez votre code PIN.
 2. Onglet **Carte** → « Charger la carte d'exemple » (ou votre propre CSV).
 3. Onglet **Service** → parlez, ou tapez les phrases au clavier (pratique sur le PC Windows).
 

@@ -1,7 +1,9 @@
 // Fonction serveur : transforme une phrase du serveur en actions (JSON) avec Mistral Small.
 // L'IA ne décide de rien : elle traduit la phrase. Les règles (ruptures, allergies, envoi)
 // sont appliquées ensuite par logique.js, de façon prévisible.
-import { json, verifierCode } from "./_commun.js";
+import { json, verifierCode, tropGros, erreurMistral } from "./_commun.js";
+
+const TAILLE_MAX = 200 * 1024; // 200 Ko : une phrase et une carte de 400 produits tiennent largement
 
 const TYPES = new Set(["ouvrir_table", "commande", "envoyer", "annuler", "annuler_tout", "rupture", "reappro", "allergie", "inconnu"]);
 
@@ -32,7 +34,7 @@ Règles :
 - Ne devine jamais un numéro de table absent de la phrase : laisse "table" à null.`;
 
 export async function POST(request) {
-  const refus = verifierCode(request);
+  const refus = verifierCode(request) || tropGros(request, TAILLE_MAX);
   if (refus) return refus;
 
   let corps;
@@ -41,10 +43,10 @@ export async function POST(request) {
   const texte = String(corps.texte || "").slice(0, 500).trim();
   if (!texte) return json({ erreur: "Texte vide" }, 400);
   const carte = Array.isArray(corps.carte) ? corps.carte.slice(0, 400) : [];
-  const tables = Array.isArray(corps.tables) ? corps.tables.slice(0, 100).map(String) : [];
+  const tables = Array.isArray(corps.tables) ? corps.tables.slice(0, 100).map((t) => court(t, 12)) : [];
 
   const carteTexte = carte
-    .map((p) => `${p.id} | ${p.nom} | ${p.categorie} | formats : ${(p.formats || []).join("/") || "-"}`)
+    .map((p) => `${court(p.id, 20)} | ${court(p.nom, 80)} | ${court(p.categorie, 40)} | formats : ${(Array.isArray(p.formats) ? p.formats.slice(0, 5).map((f) => court(f, 20)) : []).join("/") || "-"}`)
     .join("\n");
 
   const rep = await fetch("https://api.mistral.ai/v1/chat/completions", {
@@ -61,16 +63,17 @@ export async function POST(request) {
     }),
   });
 
-  if (!rep.ok) {
-    const detail = await rep.text();
-    return json({ erreur: `Mistral a répondu ${rep.status}`, detail: detail.slice(0, 300) }, 502);
-  }
+  if (!rep.ok) return erreurMistral(rep);
 
   const data = await rep.json();
   let sortie = {};
   try { sortie = JSON.parse(data.choices?.[0]?.message?.content || "{}"); } catch { /* réponse illisible */ }
   return json({ actions: nettoyer(sortie.actions) });
 }
+
+// Texte d'une seule ligne, sans caractères de contrôle, de longueur bornée.
+// Évite qu'une carte piégée glisse de fausses consignes dans le message envoyé à l'IA.
+const court = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
 
 // Ne garde que des actions connues, avec des champs du bon type
 export function nettoyer(actions) {
@@ -82,18 +85,18 @@ export function nettoyer(actions) {
     .map((a) => ({
       type: a.type,
       table: texte(a.table),
-      couverts: Number.isFinite(Number(a.couverts)) ? Number(a.couverts) : null,
+      couverts: Number.isInteger(Number(a.couverts)) && Number(a.couverts) > 0 ? Math.min(99, Number(a.couverts)) : null,
       confirmer: a.confirmer === true,
       produit_id: texte(a.produit_id),
       nom: texte(a.nom),
-      allergenes: Array.isArray(a.allergenes) ? a.allergenes.map(String).slice(0, 10) : [],
+      allergenes: Array.isArray(a.allergenes) ? a.allergenes.slice(0, 10).map((x) => String(x).slice(0, 40)) : [],
       lignes: Array.isArray(a.lignes)
         ? a.lignes.slice(0, 30).map((l) => ({
             produit_id: texte(l.produit_id),
             nom: texte(l.nom),
             quantite: Math.min(99, Math.max(1, parseInt(l.quantite, 10) || 1)),
             format: texte(l.format),
-            modificateurs: Array.isArray(l.modificateurs) ? l.modificateurs.map(String).slice(0, 10) : [],
+            modificateurs: Array.isArray(l.modificateurs) ? l.modificateurs.slice(0, 10).map((x) => String(x).slice(0, 60)) : [],
           }))
         : [],
     }));

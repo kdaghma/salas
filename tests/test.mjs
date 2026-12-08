@@ -149,4 +149,142 @@ await test("/api/comprendre : code, appel Mistral simulé et réponse", async ()
   assert.match(envoye.messages[1].content, /A \| Café/);
 });
 
+// ---------- Comptes, droits, écoute ----------
+const C = await import("../comptes.js");
+const { tableExiste } = await import("../logique.js");
+
+let equipe = C.equipeInitiale();
+let directeur;
+await test("installation : un seul directeur au départ, impossible de réinstaller", () => {
+  const r = C.installer(equipe, { nom: "  Khal  ", pinHash: "h1", codeServeur: "abc" });
+  assert.equal(r.erreur, null);
+  equipe = r.equipe;
+  directeur = equipe.comptes[0];
+  assert.equal(directeur.nom, "Khal");
+  assert.equal(directeur.roleId, C.DIRECTEUR);
+  assert.equal(equipe.reglages.codeServeur, "abc");
+  assert.match(C.installer(equipe, { nom: "Pirate", pinHash: "h" }).erreur, /déjà installée/);
+});
+
+let serveur, barman;
+await test("seul le directeur modifie l'équipe, les droits et les réglages", () => {
+  let r = C.enregistrerCompte(equipe, directeur, { nom: "Léa", roleId: "serveur", pinHash: "h2" });
+  equipe = r.equipe;
+  r = C.enregistrerCompte(equipe, directeur, { nom: "Tom", roleId: "barman", pinHash: "h3" });
+  equipe = r.equipe;
+  serveur = equipe.comptes.find((c) => c.nom === "Léa");
+  barman = equipe.comptes.find((c) => c.nom === "Tom");
+  const refus = /Seul le directeur/;
+  assert.match(C.enregistrerRole(equipe, serveur, { nom: "Pirate", droits: ["carte"], ecoute: [] }).erreur, refus);
+  assert.match(C.enregistrerCompte(equipe, serveur, { id: serveur.id, nom: "Léa", roleId: C.DIRECTEUR }).erreur, refus);
+  assert.match(C.enregistrerReglages(equipe, barman, { codeServeur: "x" }).erreur, refus);
+  assert.match(C.supprimerCompte(equipe, serveur, directeur.id).erreur, refus);
+  // Un faux compte « directeur » qui n'existe pas dans l'équipe est refusé aussi
+  assert.match(C.enregistrerReglages(equipe, { id: "X", roleId: C.DIRECTEUR }, { codeServeur: "x" }).erreur, refus);
+});
+
+await test("type de poste personnalisé : droits et écoute filtrés, directeur intouchable", () => {
+  let r = C.enregistrerRole(equipe, directeur, { nom: "Sommelier", droits: ["commander", "ruptures", "admin", "__proto__"], ecoute: ["rupture", "pirate"] });
+  assert.equal(r.erreur, null);
+  equipe = r.equipe;
+  const sommelier = equipe.roles.find((x) => x.nom === "Sommelier");
+  assert.deepEqual(sommelier.droits, ["commander", "ruptures"]);
+  assert.deepEqual(sommelier.ecoute, ["rupture"]);
+  assert.match(C.enregistrerRole(equipe, directeur, { nom: "sommelier", droits: [], ecoute: [] }).erreur, /existe déjà/);
+  r = C.enregistrerRole(equipe, directeur, { id: C.DIRECTEUR, nom: "Directeur", droits: [], ecoute: ["allergie"] });
+  equipe = r.equipe;
+  assert.equal(equipe.roles.find((x) => x.id === C.DIRECTEUR).droits.length, C.DROITS.length);
+  assert.deepEqual(equipe.roles.find((x) => x.id === C.DIRECTEUR).ecoute, ["allergie"]);
+  assert.match(C.supprimerRole(equipe, directeur, C.DIRECTEUR).erreur, /ne peut pas être supprimé/);
+  assert.match(C.supprimerRole(equipe, directeur, "serveur").erreur, /utilisent encore/);
+  assert.equal(C.supprimerRole(equipe, directeur, sommelier.id).erreur, null);
+});
+
+await test("il reste toujours un directeur, et on ne peut pas se supprimer soi-même", () => {
+  assert.match(C.supprimerCompte(equipe, directeur, directeur.id).erreur, /propre compte/);
+  assert.match(C.enregistrerCompte(equipe, directeur, { id: directeur.id, nom: "Khal", roleId: "serveur" }).erreur, /au moins un directeur/);
+  assert.match(C.enregistrerCompte(equipe, directeur, { nom: "khal", roleId: "serveur", pinHash: "h" }).erreur, /existe déjà/);
+  assert.match(C.enregistrerCompte(equipe, directeur, { nom: "Sans PIN", roleId: "serveur" }).erreur, /code PIN/);
+});
+
+await test("droits : les actions interdites sont retirées et expliquées", () => {
+  const roleBarman = C.roleDe(equipe, barman);
+  const roleServeur = C.roleDe(equipe, serveur);
+  let r = C.filtrerActions([{ type: "commande", table: "5" }, { type: "rupture", produit_id: "BAR-002" }], roleBarman);
+  assert.deepEqual(r.autorisees.map((a) => a.type), ["rupture"]);
+  assert.match(r.messages[0].texte, /non autorisé pour Barman/);
+  assert.equal(r.messages[0].categorie, "systeme");
+  r = C.filtrerActions([{ type: "envoyer", table: "5", confirmer: true }], roleBarman);
+  assert.equal(r.autorisees.length, 0);
+  // Serveur sans le droit de confirmer une allergie : l'envoi part sans confirmation (donc bloqué par logique.js)
+  const sansConfirmation = { ...roleServeur, droits: roleServeur.droits.filter((d) => d !== "confirmer_allergie") };
+  r = C.filtrerActions([{ type: "envoyer", table: "5", confirmer: true }], sansConfirmation);
+  assert.equal(r.autorisees[0].confirmer, false);
+  assert.match(r.messages[0].texte, /Confirmer une allergie/);
+  assert.equal(C.filtrerActions([{ type: "annuler_tout", table: "5" }], null).autorisees.length, 0);
+});
+
+await test("écoute : chaque poste n'entend que ce que le directeur a choisi", () => {
+  const roleBarman = C.roleDe(equipe, barman);
+  assert.equal(C.entend(roleBarman, "bon_bar"), true);
+  assert.equal(C.entend(roleBarman, "commande"), false);
+  assert.equal(C.entend(roleBarman, "systeme"), true);
+  assert.deepEqual(C.vuesAutorisees(roleBarman), ["bar", "carte"]);
+  assert.ok(C.vuesAutorisees(C.roleDe(equipe, directeur)).includes("equipe"));
+  assert.ok(!C.vuesAutorisees(C.roleDe(equipe, serveur)).includes("equipe"));
+});
+
+await test("messages classés par catégorie, nouveaux bons annoncés, auteur dans le journal", () => {
+  let e = etatInitial(produits);
+  const r1 = appliquerActions(e, [{ type: "commande", table: "7", lignes: [{ produit_id: "BAR-002" }, { produit_id: "PLT-015" }] }, { type: "envoyer", table: "7" }], "2026-12-08T20:00:00.000Z", "Léa");
+  const categories = r1.messages.map((m) => m.categorie);
+  assert.ok(categories.includes("bon_bar") && categories.includes("bon_cuisine") && categories.includes("commande"));
+  assert.ok(r1.messages.some((m) => m.texte === "Nouveau bon bar, table 7 : 1 Mojito."));
+  assert.equal(r1.etat.journal.at(-1).par, "Léa");
+  const bon = r1.etat.tickets.find((t) => t.destination === "cuisine");
+  assert.equal(marquerPret(r1.etat, bon.id).messages[0].categorie, "pret_cuisine");
+});
+
+// ---------- Sécurité ----------
+await test("sécurité : numéros de table piégés refusés (pollution de prototype)", () => {
+  let e = etatInitial(produits);
+  for (const piege of ["__proto__", "constructor", "", "<img src=x>", "1".repeat(20), "toString"]) {
+    const r = appliquerActions(e, [{ type: "ouvrir_table", table: piege, couverts: 2 }, { type: "commande", table: piege, lignes: [{ produit_id: "BAR-003" }] }]);
+    e = r.etat;
+  }
+  assert.equal({}.polluee, undefined);
+  assert.equal(Object.getPrototypeOf(e.tables), Object.prototype);
+  // « constructor » et « toString » sont des noms valides : ils deviennent de vraies tables, sans rien casser
+  assert.deepEqual(Object.keys(e.tables).sort(), ["constructor", "toString"]);
+  assert.equal(tableExiste(e, "__proto__"), false);
+  assert.equal(tableExiste(etatInitial(), "constructor"), false);
+});
+
+await test("sécurité : quantités et couverts bornés, textes de l'IA raccourcis", () => {
+  const r = appliquerActions(etatInitial(produits), [{ type: "ouvrir_table", table: "4", couverts: -3 }, { type: "commande", table: "4", lignes: [{ produit_id: "BAR-003", quantite: 100000 }] }]);
+  assert.equal(r.etat.tables["4"].couverts, null);
+  assert.equal(r.etat.tables["4"].enAttente[0].quantite, 99);
+  const n = nettoyer([{ type: "ouvrir_table", table: "4", couverts: -2, allergenes: ["x".repeat(500)] }]);
+  assert.equal(n[0].couverts, null);
+  assert.equal(n[0].allergenes[0].length, 40);
+});
+
+await test("sécurité : code PIN trop simple refusé", () => {
+  for (const faible of ["1234", "0000", "9876", "123", "12a4", "1234567"]) assert.ok(C.pinValide(faible), faible);
+  for (const bon of ["2580", "7391", "135790"]) assert.equal(C.pinValide(bon), null, bon);
+});
+
+await test("sécurité : le serveur ne renvoie pas le détail des erreurs Mistral et refuse les gros envois", async () => {
+  const requete = (corps, entetes = {}) => new Request("http://x/api/comprendre", { method: "POST", headers: { "x-code-acces": "test", "content-type": "application/json", ...entetes }, body: JSON.stringify(corps) });
+  const erreurConsole = console.error;
+  console.error = () => {};
+  globalThis.fetch = async () => new Response("secret interne de Mistral", { status: 401 });
+  const rep = await comprendre(requete({ texte: "table 1" }));
+  console.error = erreurConsole;
+  const data = await rep.json();
+  assert.equal(rep.status, 502);
+  assert.ok(!JSON.stringify(data).includes("secret"));
+  assert.equal((await comprendre(requete({ texte: "x" }, { "content-length": String(5 * 1024 * 1024) }))).status, 413);
+});
+
 console.log(`\n${ok} tests réussis`);

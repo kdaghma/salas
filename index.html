@@ -211,6 +211,64 @@
     #depart label { display: block; font-size: 12px; color: var(--doux); margin-bottom: 8px; }
     #depart .champ { width: 100%; height: 48px; font-size: 16px; margin-bottom: 12px; }
     #depart .btn { width: 100%; height: 48px; }
+    #depart .boite.large { max-width: 640px; }
+    #depart .btn.retour { width: auto; height: 32px; padding: 0; margin-bottom: 24px; }
+    .personnes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .personne { display: flex; flex-direction: column; gap: 4px; padding: 16px; min-height: 84px; text-align: left; border-radius: var(--rayon);
+      background: var(--surface); border: 1px solid var(--ligne); }
+    .personne:hover { border-color: var(--tres-doux); }
+    .personne b { font-size: 15px; font-weight: 600; }
+    .personne span { color: var(--doux); font-size: 12.5px; }
+    .points-pin { display: flex; gap: 12px; justify-content: center; margin: 0 0 28px; }
+    .points-pin span { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--tres-doux); }
+    .points-pin span.plein { background: var(--texte); border-color: var(--texte); }
+    .pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .pave button { height: 64px; border-radius: var(--rayon); background: var(--surface-2); font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
+    .pave button:active { background: var(--surface-3); }
+    .pave button.secondaire { font-size: 14px; color: var(--doux); background: transparent; }
+    .pave button.valider { font-size: 15px; font-weight: 600; background: var(--texte); color: var(--fond); }
+
+    /* ---------- Utilisateur connecté ---------- */
+    .utilisateur { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: var(--rayon); border: 1px solid var(--ligne); text-align: right; }
+    .utilisateur:hover { border-color: var(--tres-doux); }
+    .utilisateur span { display: flex; flex-direction: column; line-height: 1.15; }
+    .utilisateur b { color: var(--texte); font-weight: 500; font-size: 13px; }
+    .utilisateur small { color: var(--tres-doux); font-size: 11px; }
+
+    /* ---------- Équipe ---------- */
+    .entete-section { display: flex; justify-content: space-between; align-items: center; margin: 32px 0 12px; }
+    .entete-section h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--doux); }
+    .postes { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+    .poste { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: var(--rayon); background: var(--surface); border: 1px solid var(--ligne); }
+    .poste header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+    .poste header strong { font-size: 15px; }
+    .poste p { margin: 0; font-size: 13px; color: var(--texte); }
+    .poste .poste-titre { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tres-doux); }
+    .poste .btn { align-self: flex-start; margin-top: 12px; }
+    .ligne-form label { display: block; font-size: 12px; color: var(--doux); margin-bottom: 8px; }
+    .ligne-form .clavier { max-width: 480px; }
+    .note { color: var(--tres-doux); font-size: 12.5px; margin: 10px 0 0; }
+    .doux { color: var(--doux); }
+
+    /* Formulaires des fenêtres */
+    dialog.large { width: min(560px, calc(100vw - 32px)); }
+    .champs label { display: block; font-size: 12px; color: var(--doux); margin: 0 0 8px; }
+    .champs .champ { width: 100%; margin-bottom: 16px; }
+    .champs .dlg-label { margin-top: 8px; }
+    select.champ { appearance: none; background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%238d8d92' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center; padding-right: 32px; }
+    .defilant { max-height: 62vh; overflow-y: auto; }
+    .dlg-pied { display: flex; justify-content: space-between; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--ligne); }
+    .dlg-pied .btn[hidden] + .btn { margin-left: auto; }
+    .cases { display: flex; flex-direction: column; margin-bottom: 18px; border: 1px solid var(--ligne); border-radius: var(--rayon); }
+    .case, .champs label.case { display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; border-bottom: 1px solid var(--ligne); cursor: pointer; margin: 0 !important; color: var(--texte) !important; font-size: 14px !important; }
+    .case:last-child { border-bottom: 0; }
+    .case input { appearance: none; flex: none; width: 18px; height: 18px; margin: 1px 0 0; border-radius: 4px; border: 1.5px solid var(--tres-doux); cursor: pointer; display: grid; place-content: center; }
+    .case input:checked { background: var(--texte); border-color: var(--texte); }
+    .case input:checked::after { content: ""; width: 9px; height: 5px; border-left: 2px solid var(--fond); border-bottom: 2px solid var(--fond); transform: rotate(-45deg) translate(1px, -1px); }
+    .case b { display: block; font-weight: 500; }
+    .case small { display: block; color: var(--doux); font-size: 12px; margin-top: 2px; }
+    .case.desactivee { cursor: default; opacity: .55; }
+    .cases .note { margin: 10px 12px 4px; }
 
     /* ---------- Tablette portrait et téléphone ---------- */
     @media (max-width: 1180px) { .caisse { grid-template-columns: 96px 1fr 340px; } }
@@ -237,18 +295,50 @@
       .tuiles { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
       .tuile { min-height: 92px; }
       .liste-produits .masquable { display: none; }
+      .utilisateur span { display: none; }
     }
   </style>
 </head>
 <body>
   <div id="depart">
-    <div class="boite">
-      <h1>Assistant de salle</h1>
-      <p class="sous">Démo · jours 1 et 2</p>
-      <label for="code">Code d'accès</label>
-      <input id="code" class="champ" type="password" autocomplete="off">
-      <button id="btn-start" class="btn principal">Commencer le service</button>
-      <p id="erreur-depart" class="erreurs"></p>
+    <!-- Premier lancement : création du compte directeur -->
+    <div class="boite" id="ecran-installation" hidden>
+      <h1>Première installation</h1>
+      <p class="sous">Créez le compte du directeur. Lui seul pourra ensuite créer les comptes de l'équipe et régler les droits.</p>
+      <form id="form-installation">
+        <label for="inst-nom">Votre nom</label>
+        <input id="inst-nom" class="champ" autocomplete="off" maxlength="40" required>
+        <label for="inst-pin">Code PIN (4 à 6 chiffres)</label>
+        <input id="inst-pin" class="champ" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" required>
+        <label for="inst-pin2">Confirmer le code PIN</label>
+        <input id="inst-pin2" class="champ" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6" required>
+        <label for="inst-code">Code d'accès du serveur (APP_CODE dans Vercel)</label>
+        <input id="inst-code" class="champ" type="password" autocomplete="off" maxlength="200">
+        <button class="btn principal" type="submit">Créer le compte directeur</button>
+        <p id="erreur-installation" class="erreurs"></p>
+      </form>
+    </div>
+
+    <!-- Connexion : choisir son nom -->
+    <div class="boite large" id="ecran-connexion" hidden>
+      <h1>Qui prend le service ?</h1>
+      <p class="sous">Touchez votre nom puis tapez votre code PIN.</p>
+      <div class="personnes" id="personnes"></div>
+    </div>
+
+    <!-- Connexion : code PIN -->
+    <div class="boite" id="ecran-pin" hidden>
+      <button class="btn fantome petit retour" id="pin-retour" type="button">Retour</button>
+      <h1 id="pin-nom"></h1>
+      <p class="sous" id="pin-role"></p>
+      <div class="points-pin" id="points-pin" aria-label="Code saisi"></div>
+      <div class="pave" id="pave">
+        <button data-touche="1">1</button><button data-touche="2">2</button><button data-touche="3">3</button>
+        <button data-touche="4">4</button><button data-touche="5">5</button><button data-touche="6">6</button>
+        <button data-touche="7">7</button><button data-touche="8">8</button><button data-touche="9">9</button>
+        <button data-touche="effacer" class="secondaire">Effacer</button><button data-touche="0">0</button><button data-touche="valider" class="valider">OK</button>
+      </div>
+      <p id="erreur-pin" class="erreurs"></p>
     </div>
   </div>
 
@@ -260,10 +350,15 @@
       <button data-vue="bar">Bar</button>
       <button data-vue="cuisine">Cuisine</button>
       <button data-vue="carte">Carte</button>
+      <button data-vue="equipe">Équipe</button>
     </nav>
     <div class="tb-droite">
       <label class="bascule"><input type="checkbox" id="voix" checked> Oreillette</label>
       <span id="horloge" class="num"></span>
+      <button class="utilisateur" id="utilisateur" type="button" title="Verrouiller et changer d'utilisateur">
+        <span><b id="nom-utilisateur"></b><small id="role-utilisateur"></small></span>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.5" y="6" width="9" height="6.5" rx="1.5"/><path d="M4.5 6V4.5a2.5 2.5 0 0 1 5 0V6"/></svg>
+      </button>
     </div>
   </header>
 
@@ -321,7 +416,7 @@
 
     <section id="vue-carte" class="page" hidden>
       <div class="titre"><h2>Carte</h2><span id="nb-produits"></span></div>
-      <div class="bloc">
+      <div class="bloc" id="bloc-import">
         <p>Fichier CSV : id ; nom ; categorie ; prix ; destination ; allergenes ; formats</p>
         <div class="actions">
           <label class="btn principal">Importer un fichier CSV<input id="fichier-csv" type="file" accept=".csv,text/csv" hidden></label>
@@ -331,6 +426,34 @@
         <p class="erreurs" id="erreurs-csv"></p>
       </div>
       <table class="liste-produits" id="table-produits"></table>
+    </section>
+
+    <!-- Équipe : réservé au directeur -->
+    <section id="vue-equipe" class="page" hidden>
+      <div class="titre"><h2>Équipe</h2><span id="resume-equipe"></span></div>
+
+      <div class="entete-section"><h3>Comptes</h3><button class="btn petit" id="btn-nouveau-compte" type="button">Ajouter un compte</button></div>
+      <table class="liste-produits" id="liste-comptes"></table>
+
+      <div class="entete-section"><h3>Types de poste</h3><button class="btn petit" id="btn-nouveau-role" type="button">Nouveau type de poste</button></div>
+      <div class="postes" id="liste-roles"></div>
+
+      <div class="entete-section"><h3>Réglages</h3></div>
+      <div class="bloc">
+        <form id="form-reglages" class="ligne-form">
+          <label for="reglage-code">Code d'accès du serveur (APP_CODE dans Vercel)</label>
+          <div class="clavier">
+            <input id="reglage-code" class="champ" type="password" autocomplete="off" maxlength="200" placeholder="Nouveau code">
+            <button class="btn" type="submit">Enregistrer</button>
+          </div>
+          <p class="note" id="etat-code"></p>
+          <p class="erreurs" id="reglages-erreur"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="vue-aucune" class="page" hidden>
+      <p class="vide">Ce type de poste n'a accès à aucun écran.<br>Demandez au directeur de régler ses droits.</p>
     </section>
   </main>
 
@@ -342,13 +465,56 @@
         <p class="dlg-label">Tables ouvertes</p>
         <div class="choix" id="dlg-tables"></div>
       </div>
-      <p class="dlg-label">Ouvrir une table</p>
-      <form class="ouvrir" id="form-ouvrir">
-        <input class="champ" id="nv-numero" inputmode="numeric" placeholder="Numéro" autocomplete="off" required>
-        <input class="champ" id="nv-couverts" inputmode="numeric" placeholder="Couverts" autocomplete="off">
-        <button class="btn principal" type="submit">Ouvrir</button>
-      </form>
+      <div id="bloc-ouvrir">
+        <p class="dlg-label">Ouvrir une table</p>
+        <form class="ouvrir" id="form-ouvrir">
+          <input class="champ" id="nv-numero" inputmode="numeric" placeholder="Numéro" autocomplete="off" maxlength="12" required>
+          <input class="champ" id="nv-couverts" inputmode="numeric" placeholder="Couverts" autocomplete="off" maxlength="2">
+          <button class="btn principal" type="submit">Ouvrir</button>
+        </form>
+      </div>
     </div>
+  </dialog>
+
+  <!-- Créer ou modifier un compte -->
+  <dialog id="dlg-compte">
+    <form id="form-compte">
+      <div class="dlg-tete"><h3 id="dlg-compte-titre"></h3><button class="btn fantome petit" type="button" data-fermer-dlg>Fermer</button></div>
+      <div class="dlg-corps champs">
+        <label for="compte-nom">Nom</label>
+        <input id="compte-nom" class="champ" autocomplete="off" maxlength="40" required>
+        <label for="compte-role">Type de poste</label>
+        <select id="compte-role" class="champ"></select>
+        <label for="compte-pin">Code PIN</label>
+        <input id="compte-pin" class="champ" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6">
+        <p class="erreurs" id="compte-erreur"></p>
+      </div>
+      <div class="dlg-pied">
+        <button class="btn danger" type="button" id="compte-supprimer">Supprimer</button>
+        <button class="btn principal" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Créer ou modifier un type de poste -->
+  <dialog id="dlg-role" class="large">
+    <form id="form-role">
+      <div class="dlg-tete"><h3 id="dlg-role-titre"></h3><button class="btn fantome petit" type="button" data-fermer-dlg>Fermer</button></div>
+      <div class="dlg-corps champs defilant">
+        <label for="role-nom">Nom du poste</label>
+        <input id="role-nom" class="champ" autocomplete="off" maxlength="40" required placeholder="Ex. : Sommelier, Runner, Commis">
+        <p class="dlg-label">Ce qu'il a le droit de faire</p>
+        <div class="cases" id="role-droits"></div>
+        <p class="dlg-label">Ce qu'il entend dans l'oreillette</p>
+        <div class="cases" id="role-ecoute"></div>
+        <p class="note">Les messages système (refus de droit, phrase non comprise) sont toujours entendus.</p>
+        <p class="erreurs" id="role-erreur"></p>
+      </div>
+      <div class="dlg-pied">
+        <button class="btn danger" type="button" id="role-supprimer">Supprimer</button>
+        <button class="btn principal" type="submit">Enregistrer</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Choix du format (bouteille / verre) -->

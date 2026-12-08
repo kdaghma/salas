@@ -1,0 +1,5 @@
+# Fichiers internes : jamais publiés sur le site (documentation, tests, notes de travail)
+docs
+tests
+*.md
+.env*

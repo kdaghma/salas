@@ -1,0 +1,103 @@
+# Maintenance : tester, mettre en ligne, dépanner
+
+## Tester sur le PC
+
+**Tests automatiques**, sans clé Mistral ni navigateur :
+```
+node tests/test.mjs
+```
+Tous les tests doivent passer avant chaque mise en ligne.
+
+**Voir l'écran**, depuis le dossier `assistant-salle` :
+```
+npx serve .
+```
+Ouvrir ensuite l'adresse affichée, **avec `localhost`** et non une adresse IP : la vérification des
+codes PIN exige une adresse sécurisée (https ou localhost). En local, la voix et la compréhension ne marchent pas, car elles
+ont besoin du serveur Vercel. Tout le reste fonctionne : la carte, les tables, les tuiles et les
+envois. Pour voir la version téléphone, réduire la largeur de la fenêtre.
+
+## Mettre en ligne
+
+Le dossier est relié au dépôt GitHub `kdaghma/salas` (branche `main`). Vercel redéploie à chaque
+`git push`.
+
+```
+git add -A
+git commit -m "Ce qui a changé"
+git push
+```
+
+Vérifier avant avec `git status` qu'aucun fichier inattendu n'est ajouté. Par exemple, un fichier
+créé par une commande mal tapée avec des guillemets « courbes ».
+
+**Variables Vercel** (Settings → Environment Variables) :
+
+| Variable | Obligatoire | Rôle |
+|---|---|---|
+| `MISTRAL_API_KEY` | oui | clé Mistral |
+| `APP_CODE` | oui | code d'accès demandé au démarrage |
+| `MISTRAL_MODEL` | non | modèle de compréhension (par défaut `mistral-small-latest`) |
+
+Après une modification des variables, il faut relancer un déploiement dans Vercel.
+
+Le code `APP_CODE` doit aussi être tapé dans l'appli : à la première installation, ou ensuite dans
+Équipe → Réglages.
+
+**Fichiers de configuration Vercel** :
+- `vercel.json` : en-têtes de sécurité. Si une nouvelle ressource externe est vraiment nécessaire
+  (police, script, API), il faut l'autoriser dans la `Content-Security-Policy`, sinon le navigateur
+  la bloque.
+- `.vercelignore` : fichiers jamais publiés.
+
+## Premier lancement d'un appareil
+
+1. Ouvrir l'adresse Vercel. L'écran « Première installation » s'affiche.
+2. Le directeur tape son nom, choisit un code PIN de 6 chiffres de préférence, et tape `APP_CODE`.
+3. Onglet **Équipe** : créer un compte par personne, avec son type de poste et un code PIN provisoire.
+4. Régler les types de poste : ce que chacun a le droit de faire, et ce qu'il entend.
+5. Onglet **Carte** : importer la carte.
+
+## Vérifier après une mise en ligne
+
+Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis :
+- « on annule tout pour la 52 » : le ticket se vide et les bons disparaissent du bar et de la cuisine ;
+- sur téléphone : rien ne dépasse à droite, et le bouton micro est en haut ;
+- se connecter en barman : seuls Bar et Carte s'affichent. Dire « table 5, un café » répond
+  « non autorisé pour Barman » ;
+- 5 mauvais codes PIN de suite : le compte est bloqué 30 s ;
+- dans les outils du navigateur (onglet Réseau), la page a bien l'en-tête `Content-Security-Policy`.
+
+## Dépannage
+
+| Symptôme | Cause probable | Solution |
+|---|---|---|
+| « Code d'accès invalide » | code tapé ≠ `APP_CODE` | retaper le code, vérifier la variable Vercel |
+| « Clé MISTRAL_API_KEY absente » | variable manquante | l'ajouter dans Vercel puis redéployer |
+| « Le service de reconnaissance a répondu 401 » | clé Mistral fausse ou expirée (détail dans les journaux Vercel : Deployments → Functions → Logs) | régénérer la clé chez Mistral |
+| « Trop de demandes, réessayez dans un instant » | quota Mistral atteint (429) | attendre, vérifier l'offre Mistral |
+| « Micro indisponible » | autorisation refusée, ou page non HTTPS | autoriser le micro dans les réglages du navigateur |
+| Une phrase est mal comprise | consigne trop vague pour Mistral | compléter `INSTRUCTIONS` dans `api/comprendre.js` avec des phrases types |
+| « Je n'ai pas compris » alors que la phrase est claire | type d'action absent de `TYPES` | voir `docs/ACTIONS.md`, étape 3 |
+| L'écran affiche d'anciennes données | état gardé sur l'appareil | Carte → « Nouveau service », ou vider les données du site |
+| « Ouvrez l'application en https » | page ouverte par une adresse IP en http | utiliser l'adresse Vercel (https) ou `localhost` |
+| « Trop d'essais. Réessayez dans … s » | 5 mauvais codes PIN | attendre ; le directeur peut aussi donner un nouveau code dans Équipe |
+| Code PIN du directeur oublié | aucune récupération possible pour l'instant | un autre directeur change le code ; sinon, vider les données du site (efface l'équipe et le service) |
+| « … : non autorisé pour … » | le poste n'a pas ce droit | le directeur règle le type de poste dans Équipe |
+| Une ressource ne se charge pas, avec une erreur « Content Security Policy » dans la console | ressource externe bloquée | voir `vercel.json` (c'est voulu, n'ajouter que le strict nécessaire) |
+
+## Tenir la documentation à jour
+
+À **chaque** modification :
+1. ajouter une entrée en haut de `CHANGELOG.md` : la date, ce qui change pour l'utilisateur, les
+   fichiers touchés ;
+2. mettre à jour le document concerné :
+
+| Si la modification touche… | Mettre à jour |
+|---|---|
+| une action, une règle, la consigne Mistral | `docs/ACTIONS.md` |
+| l'écran, le style, un geste | `docs/INTERFACE.md` |
+| un fichier, l'état, le stockage, la sécurité | `docs/ARCHITECTURE.md` |
+| l'installation, Vercel, les tests, un nouveau problème connu | `docs/MAINTENANCE.md` |
+| les comptes, les droits, une protection, une limite de sécurité | `docs/SECURITE.md` |
+| ce que l'appli sait faire | la liste du `README.md` |

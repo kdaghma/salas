@@ -70,6 +70,13 @@ export function parserCSV(texte) {
 }
 
 // ---------- État du service ----------
+// Numéro de table : lettres, chiffres, espace ou tiret, 12 caractères au plus.
+// Refuse « __proto__ » & co (pollution de prototype) et toute valeur exotique.
+const FORMAT_TABLE = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,11}$/u;
+export const numeroTableValide = (numero) => typeof numero === "string" && FORMAT_TABLE.test(numero);
+// Lecture sûre : seulement les tables réellement ouvertes (jamais les propriétés héritées)
+export const tableExiste = (etat, numero) => numeroTableValide(numero) && Object.hasOwn(etat.tables, numero);
+
 export function etatInitial(produits = []) {
   return { produits, epuises: [], tables: {}, tickets: [], journal: [], compteur: 0 };
 }
@@ -111,59 +118,62 @@ export function decrireLigne(l) {
 }
 
 // Priorités : 1 = critique (allergie), 2 = urgent (rupture, plat prêt, question), 3 = normal
-export function appliquerActions(etatSource, actions, maintenant = new Date().toISOString()) {
+// Catégories : qui doit l'entendre dans l'oreillette (voir ECOUTES dans comptes.js)
+// auteur : nom de la personne connectée, noté dans le journal
+export function appliquerActions(etatSource, actions, maintenant = new Date().toISOString(), auteur = null) {
   const etat = structuredClone(etatSource);
   const messages = [];
-  const dire = (priorite, texte) => messages.push({ priorite, texte });
-  const noter = (type, detail) => etat.journal.push({ heure: maintenant, type, detail });
+  const dire = (priorite, texte, categorie) => messages.push({ priorite, texte, categorie });
+  const noter = (type, detail) => etat.journal.push({ heure: maintenant, type, detail, ...(auteur ? { par: auteur } : {}) });
 
   const table = (numero, creer = true) => {
     const num = String(numero ?? "").trim();
-    if (!num) return null;
-    if (!etat.tables[num] && creer) {
+    if (!numeroTableValide(num)) return null;
+    if (!Object.hasOwn(etat.tables, num) && creer) {
       etat.tables[num] = { numero: num, couverts: null, ouverteA: maintenant, allergies: [], enAttente: [], envoyees: [] };
     }
-    return etat.tables[num] || null;
+    return Object.hasOwn(etat.tables, num) ? etat.tables[num] : null;
   };
 
   for (const a of actions || []) {
     switch (a.type) {
       case "ouvrir_table": {
         const t = table(a.table);
-        if (!t) { dire(2, "Numéro de table manquant."); break; }
-        if (a.couverts) t.couverts = Number(a.couverts);
-        dire(3, `Table ${t.numero} ouverte${t.couverts ? `, ${t.couverts} couverts` : ""}.`);
+        if (!t) { dire(2, "Numéro de table manquant.", "commande"); break; }
+        const couverts = parseInt(a.couverts, 10);
+        if (couverts > 0) t.couverts = Math.min(couverts, 99);
+        dire(3, `Table ${t.numero} ouverte${t.couverts ? `, ${t.couverts} couverts` : ""}.`, "commande");
         noter("ouverture", `table ${t.numero}`);
         break;
       }
 
       case "allergie": {
         const t = table(a.table);
-        if (!t) { dire(2, "Pour quelle table, l'allergie ?"); break; }
+        if (!t) { dire(2, "Pour quelle table, l'allergie ?", "allergie"); break; }
         const allergenes = (a.allergenes || []).map(normaliser).filter(Boolean);
         t.allergies = [...new Set([...t.allergies, ...allergenes])];
-        dire(3, `Table ${t.numero} : ${allergenes.join(", ")} noté.`);
+        dire(3, `Table ${t.numero} : ${allergenes.join(", ")} noté.`, "allergie");
         noter("allergie", `table ${t.numero} : ${allergenes.join(", ")}`);
         // Vérifie aussi les plats déjà commandés
         for (const l of [...t.enAttente, ...t.envoyees]) {
           const p = etat.produits.find((x) => x.id === l.produitId);
           const conflit = (p?.allergenes || []).filter((x) => allergenes.includes(x));
-          if (conflit.length) { l.alerte = conflit; dire(1, `Attention, ${conflit.join(", ")} : ${l.nom} déjà commandé, table ${t.numero}.`); }
+          if (conflit.length) { l.alerte = conflit; dire(1, `Attention, ${conflit.join(", ")} : ${l.nom} déjà commandé, table ${t.numero}.`, "allergie"); }
         }
         break;
       }
 
       case "commande": {
         const t = table(a.table);
-        if (!t) { dire(2, "Pour quelle table ?"); break; }
+        if (!t) { dire(2, "Pour quelle table ?", "commande"); break; }
         const ajoutees = [];
         for (const l of a.lignes || []) {
           const p = trouverProduit(etat, l);
-          if (!p) { dire(2, `${l.nom || "Ce produit"} : introuvable sur la carte.`); continue; }
+          if (!p) { dire(2, `${l.nom || "Ce produit"} : introuvable sur la carte.`, "commande"); continue; }
 
           if (etat.epuises.includes(p.id)) {
             const alt = alternative(etat, p);
-            dire(2, alt ? `${p.nom} épuisé. Propose ${alt.nom}.` : `${p.nom} épuisé.`);
+            dire(2, alt ? `${p.nom} épuisé. Propose ${alt.nom}.` : `${p.nom} épuisé.`, "rupture");
             noter("rupture_evitee", `${p.nom}, table ${t.numero}`);
             continue;
           }
@@ -176,9 +186,9 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
             id: "L" + ++etat.compteur,
             produitId: p.id,
             nom: p.nom,
-            quantite: Math.max(1, parseInt(l.quantite, 10) || 1),
+            quantite: Math.min(99, Math.max(1, parseInt(l.quantite, 10) || 1)),
             format,
-            modificateurs: (l.modificateurs || []).map(String),
+            modificateurs: (l.modificateurs || []).map((m) => String(m).slice(0, 60)).slice(0, 10),
             destination: p.destination,
             aPreciser: p.formats.length > 1 && !format,
           };
@@ -188,53 +198,55 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
           if (aRemplacer >= 0 && !ligne.aPreciser) t.enAttente.splice(aRemplacer, 1, ligne);
           else t.enAttente.push(ligne);
 
-          if (ligne.aPreciser) dire(2, `${p.nom} : ${p.formats.join(" ou ")} ?`);
+          if (ligne.aPreciser) dire(2, `${p.nom} : ${p.formats.join(" ou ")} ?`, "commande");
           const conflit = p.allergenes.filter((x) => t.allergies.includes(x));
-          if (conflit.length) { ligne.alerte = conflit; dire(1, `Attention, ${conflit.join(", ")} : ${p.nom}, table ${t.numero}.`); }
+          if (conflit.length) { ligne.alerte = conflit; dire(1, `Attention, ${conflit.join(", ")} : ${p.nom}, table ${t.numero}.`, "allergie"); }
           ajoutees.push(ligne);
         }
-        if (ajoutees.length) dire(3, `Table ${t.numero} : ${ajoutees.map(decrireLigne).join(", ")}.`);
+        if (ajoutees.length) dire(3, `Table ${t.numero} : ${ajoutees.map(decrireLigne).join(", ")}.`, "commande");
         break;
       }
 
       case "envoyer": {
         const t = table(a.table, false);
-        if (!t || !t.enAttente.length) { dire(2, `Rien à envoyer${t ? ` pour la table ${t.numero}` : ""}.`); break; }
+        if (!t || !t.enAttente.length) { dire(2, `Rien à envoyer${t ? ` pour la table ${t.numero}` : ""}.`, "commande"); break; }
         const aPreciser = t.enAttente.filter((x) => x.aPreciser);
-        if (aPreciser.length) { dire(2, `À préciser avant l'envoi : ${aPreciser.map((x) => x.nom).join(", ")}.`); break; }
+        if (aPreciser.length) { dire(2, `À préciser avant l'envoi : ${aPreciser.map((x) => x.nom).join(", ")}.`, "commande"); break; }
         // Sécurité : un plat signalé pour une allergie ne part jamais sans confirmation explicite
         const aConfirmer = t.enAttente.filter((x) => x.alerte && !x.confirme);
         if (aConfirmer.length && !a.confirmer) {
-          dire(1, `Allergie : confirme ou annule ${aConfirmer.map((x) => `${x.nom} (${x.alerte.join(", ")})`).join(", ")}. Dis « envoie quand même » pour confirmer.`);
+          dire(1, `Allergie : confirme ou annule ${aConfirmer.map((x) => `${x.nom} (${x.alerte.join(", ")})`).join(", ")}. Dis « envoie quand même » pour confirmer.`, "allergie");
           break;
         }
         for (const l of aConfirmer) { l.confirme = true; noter("allergie_confirmee", `${l.nom}, table ${t.numero}`); }
         for (const destination of ["bar", "cuisine"]) {
           const lignes = t.enAttente.filter((x) => x.destination === destination);
-          if (lignes.length) etat.tickets.push({ id: "T" + ++etat.compteur, table: t.numero, destination, lignes, heure: maintenant, statut: "a_faire" });
+          if (!lignes.length) continue;
+          etat.tickets.push({ id: "T" + ++etat.compteur, table: t.numero, destination, lignes, heure: maintenant, statut: "a_faire" });
+          dire(2, `Nouveau bon ${destination === "bar" ? "bar" : "cuisine"}, table ${t.numero} : ${lignes.map(decrireLigne).join(", ")}.`, destination === "bar" ? "bon_bar" : "bon_cuisine");
         }
         t.envoyees.push(...t.enAttente);
         t.enAttente = [];
-        dire(3, `Envoyé, table ${t.numero}.`);
+        dire(3, `Envoyé, table ${t.numero}.`, "commande");
         noter("envoi", `table ${t.numero}`);
         break;
       }
 
       case "annuler": {
         const t = table(a.table, false);
-        if (!t) { dire(2, "Table introuvable pour l'annulation."); break; }
+        if (!t) { dire(2, "Table introuvable pour l'annulation.", "annulation"); break; }
         const p = trouverProduit(etat, a);
-        if (!p) { dire(2, "Produit à annuler introuvable."); break; }
+        if (!p) { dire(2, "Produit à annuler introuvable.", "annulation"); break; }
         let i = t.enAttente.findIndex((x) => x.produitId === p.id);
         if (i >= 0) t.enAttente.splice(i, 1);
         else {
           i = t.envoyees.findIndex((x) => x.produitId === p.id);
-          if (i < 0) { dire(2, `${p.nom} n'est pas commandé à la table ${t.numero}.`); break; }
+          if (i < 0) { dire(2, `${p.nom} n'est pas commandé à la table ${t.numero}.`, "annulation"); break; }
           const [ligne] = t.envoyees.splice(i, 1);
           for (const ticket of etat.tickets) ticket.lignes = ticket.lignes.filter((x) => x.id !== ligne.id);
           etat.tickets = etat.tickets.filter((ticket) => ticket.lignes.length);
         }
-        dire(2, `Annulé : ${p.nom}, table ${t.numero}.`);
+        dire(2, `Annulé : ${p.nom}, table ${t.numero}.`, "annulation");
         noter("annulation", `${p.nom}, table ${t.numero}`);
         break;
       }
@@ -243,38 +255,38 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
       // La table reste ouverte (couverts et allergies sont gardés).
       case "annuler_tout": {
         const t = table(a.table, false);
-        if (!t) { dire(2, a.table ? `Table ${a.table} introuvable.` : "Tout annuler : pour quelle table ?"); break; }
+        if (!t) { dire(2, a.table ? `Table ${a.table} introuvable.` : "Tout annuler : pour quelle table ?", "annulation"); break; }
         const articles = [...t.enAttente, ...t.envoyees].reduce((s, l) => s + l.quantite, 0);
         const bons = etat.tickets.filter((ticket) => ticket.table === t.numero).length;
         t.enAttente = [];
         t.envoyees = [];
         etat.tickets = etat.tickets.filter((ticket) => ticket.table !== t.numero);
-        if (!articles) { dire(3, `Table ${t.numero} : rien à annuler.`); break; }
-        dire(2, `Table ${t.numero} : tout annulé, ${articles} article${articles > 1 ? "s" : ""}${bons ? ", bons retirés du bar et de la cuisine" : ""}.`);
+        if (!articles) { dire(3, `Table ${t.numero} : rien à annuler.`, "annulation"); break; }
+        dire(2, `Table ${t.numero} : tout annulé, ${articles} article${articles > 1 ? "s" : ""}${bons ? ", bons retirés du bar et de la cuisine" : ""}.`, "annulation");
         noter("annulation_totale", `table ${t.numero}, ${articles} article(s)`);
         break;
       }
 
       case "rupture": {
         const p = trouverProduit(etat, a);
-        if (!p) { dire(2, "Produit épuisé introuvable sur la carte."); break; }
+        if (!p) { dire(2, "Produit épuisé introuvable sur la carte.", "rupture"); break; }
         if (!etat.epuises.includes(p.id)) etat.epuises.push(p.id);
-        dire(3, `Noté : ${p.nom} épuisé.`);
+        dire(3, `Noté : ${p.nom} épuisé.`, "rupture");
         noter("rupture", p.nom);
         break;
       }
 
       case "reappro": {
         const p = trouverProduit(etat, a);
-        if (!p) { dire(2, "Produit introuvable sur la carte."); break; }
+        if (!p) { dire(2, "Produit introuvable sur la carte.", "rupture"); break; }
         etat.epuises = etat.epuises.filter((id) => id !== p.id);
-        dire(3, `${p.nom} de nouveau disponible.`);
+        dire(3, `${p.nom} de nouveau disponible.`, "rupture");
         noter("reappro", p.nom);
         break;
       }
 
       default:
-        dire(3, "Je n'ai pas compris.");
+        dire(3, "Je n'ai pas compris.", "systeme");
     }
   }
 
@@ -282,21 +294,22 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
   return { etat, messages };
 }
 
-export function marquerPret(etatSource, ticketId, maintenant = new Date().toISOString()) {
+export function marquerPret(etatSource, ticketId, maintenant = new Date().toISOString(), auteur = null) {
   const etat = structuredClone(etatSource);
   const ticket = etat.tickets.find((t) => t.id === ticketId);
   if (!ticket) return { etat, messages: [] };
   ticket.statut = "pret";
   ticket.pretA = maintenant;
-  etat.journal.push({ heure: maintenant, type: "pret", detail: `table ${ticket.table}, ${ticket.destination}` });
+  etat.journal.push({ heure: maintenant, type: "pret", detail: `table ${ticket.table}, ${ticket.destination}`, ...(auteur ? { par: auteur } : {}) });
   const lieu = ticket.destination === "bar" ? "au bar" : "en cuisine";
-  return { etat, messages: [{ priorite: 2, texte: `${ticket.table}, prête ${lieu}.` }] };
+  return { etat, messages: [{ priorite: 2, texte: `${ticket.table}, prête ${lieu}.`, categorie: ticket.destination === "bar" ? "pret_bar" : "pret_cuisine" }] };
 }
 
-export function fermerTable(etatSource, numero, maintenant = new Date().toISOString()) {
+export function fermerTable(etatSource, numero, maintenant = new Date().toISOString(), auteur = null) {
   const etat = structuredClone(etatSource);
+  if (!tableExiste(etat, numero)) return etat;
   delete etat.tables[numero];
   etat.tickets = etat.tickets.filter((t) => t.table !== numero);
-  etat.journal.push({ heure: maintenant, type: "fermeture", detail: `table ${numero}` });
+  etat.journal.push({ heure: maintenant, type: "fermeture", detail: `table ${numero}`, ...(auteur ? { par: auteur } : {}) });
   return etat;
 }

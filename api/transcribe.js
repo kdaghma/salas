@@ -1,14 +1,16 @@
 // Fonction serveur : reçoit l'audio du téléphone et le transmet à Voxtral (Mistral).
 // La clé Mistral reste sur le serveur : elle n'est jamais envoyée au téléphone.
-import { json, verifierCode } from "./_commun.js";
+import { json, verifierCode, tropGros, erreurMistral } from "./_commun.js";
 
 const TAILLE_MAX = 5 * 1024 * 1024; // 5 Mo, largement assez pour une phrase
 
 export async function POST(request) {
-  const refus = verifierCode(request);
+  const refus = verifierCode(request) || tropGros(request, TAILLE_MAX);
   if (refus) return refus;
 
-  const type = request.headers.get("content-type") || "audio/mp4";
+  // Seuls les formats audio du micro sont acceptés
+  const type = (request.headers.get("content-type") || "audio/mp4").split(";")[0].trim().toLowerCase();
+  if (!["audio/mp4", "audio/webm", "audio/mpeg", "audio/x-m4a", "audio/aac"].includes(type)) return json({ erreur: "Format audio non accepté" }, 415);
   const audio = await request.arrayBuffer();
   if (audio.byteLength === 0) return json({ erreur: "Audio vide" }, 400);
   if (audio.byteLength > TAILLE_MAX) return json({ erreur: "Audio trop long" }, 413);
@@ -25,10 +27,7 @@ export async function POST(request) {
     body: form,
   });
 
-  if (!rep.ok) {
-    const detail = await rep.text();
-    return json({ erreur: `Mistral a répondu ${rep.status}`, detail: detail.slice(0, 300) }, 502);
-  }
+  if (!rep.ok) return erreurMistral(rep);
   const data = await rep.json();
-  return json({ texte: (data.text || "").trim() });
+  return json({ texte: String(data.text || "").trim().slice(0, 500) });
 }
