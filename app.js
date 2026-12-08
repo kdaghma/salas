@@ -25,6 +25,7 @@ let tableCourante = lire("tableCourante", null);  // table affichée dans le tic
 let categorieActive = lire("categorie", null);
 let produitEnSuspens = null;                      // produit touché avant d'avoir choisi une table
 let fermetureDemandee = null;                     // second appui pour fermer une table
+let annulationDemandee = null;                    // second appui pour tout annuler
 
 function sauver() {
   ecrire("etat", etat);
@@ -259,7 +260,10 @@ function rendreTicket() {
 
   const articles = toutes.reduce((s, l) => s + l.quantite, 0);
   const total = toutes.reduce((s, l) => s + (produit(l.produitId)?.prix || 0) * l.quantite, 0);
-  $("detail-total").textContent = articles ? pluriel(articles, "article") : "";
+  const annuler = annulationDemandee === t.numero;
+  $("detail-total").innerHTML = articles
+    ? `${pluriel(articles, "article")} · <button class="tout-annuler ${annuler ? "confirmer" : ""}" data-tout-annuler>${annuler ? "Confirmer : tout annuler" : "Tout annuler"}</button>`
+    : "";
   $("total-table").textContent = montant(total) + " €";
 
   const nbAEnvoyer = t.enAttente.reduce((s, l) => s + l.quantite, 0);
@@ -446,6 +450,19 @@ $("lignes-table").addEventListener("click", (e) => {
   if (annuler) appliquerEtAnnoncer([{ type: "annuler", table: tableCourante, produit_id: annuler.dataset.annuler }]);
   const preciser = e.target.closest("[data-preciser]");
   if (preciser) ouvrirChoixFormat(produit(preciser.dataset.preciser));
+});
+
+$("detail-total").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-tout-annuler]")) return;
+  const t = tableCourante;
+  if (annulationDemandee !== t) {
+    annulationDemandee = t;
+    rendreTicket();
+    setTimeout(() => { if (annulationDemandee === t) { annulationDemandee = null; rendreTicket(); } }, 4000);
+    return;
+  }
+  annulationDemandee = null;
+  appliquerEtAnnoncer([{ type: "annuler_tout", table: t }]);
 });
 
 $("actions-table").addEventListener("click", (e) => {

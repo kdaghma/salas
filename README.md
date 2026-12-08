@@ -8,6 +8,7 @@ Ce que fait cette version :
   - prendre une commande, avec quantités, cuissons et formats (« bouteille ou verre ? ») ;
   - envoyer au bar et en cuisine (« envoie la 52 ») ;
   - annuler une ligne (« annule le tartare de la 21 ») ;
+  - tout annuler sur une table (« on annule tout pour la 21 ») : toute la commande est vidée et ses bons disparaissent du bar et de la cuisine ;
   - signaler une rupture (« plus de côtes-du-rhône ») et proposer une alternative de la même catégorie, au prix le plus proche ;
   - remettre un produit en vente (« côtes-du-rhône réapprovisionné ») ;
   - noter une allergie (« table 8, sans gluten ») : alerte prioritaire, et **aucun plat signalé ne part sans confirmation** (« envoie quand même »).
@@ -27,7 +28,7 @@ Limite volontaire : les données restent sur **un seul téléphone**. Le partage
 | `api/comprendre.js` | Texte → actions JSON (Mistral Small) |
 | `api/_commun.js` | Vérification du code d'accès (non publié comme adresse) |
 | `carte-exemple.csv` | Une carte de 20 produits pour tester |
-| `tests/test.mjs` | 12 tests automatiques |
+| `tests/test.mjs` | 13 tests automatiques |
 
 ## Mise à jour sur Vercel
 

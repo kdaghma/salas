@@ -89,6 +89,23 @@ await test("annuler une ligne déjà envoyée la retire du bon", () => {
   assert.equal(etat.tables["52"].envoyees.length, 1);
 });
 
+await test("tout annuler : vide la table et retire tous ses bons", () => {
+  appliquer([{ type: "ouvrir_table", table: "30", couverts: 2 }, { type: "allergie", table: "30", allergenes: ["lait"] }]);
+  appliquer([{ type: "commande", table: "30", lignes: [{ produit_id: "PLT-015", quantite: 2 }, { produit_id: "BAR-002", quantite: 1 }] }]);
+  appliquer([{ type: "envoyer", table: "30" }]);
+  appliquer([{ type: "commande", table: "30", lignes: [{ produit_id: "DES-003", quantite: 1 }] }]);
+  assert.equal(etat.tickets.filter((t) => t.table === "30").length, 2);
+  const m = appliquer([{ type: "annuler_tout", table: "30" }]);
+  assert.equal(m[0].texte, "Table 30 : tout annulé, 4 articles, bons retirés du bar et de la cuisine.");
+  assert.equal(etat.tables["30"].enAttente.length, 0);
+  assert.equal(etat.tables["30"].envoyees.length, 0);
+  assert.equal(etat.tickets.filter((t) => t.table === "30").length, 0);
+  assert.ok(etat.tickets.some((t) => t.table === "52"), "les bons des autres tables restent");
+  assert.deepEqual(etat.tables["30"].allergies, ["lait"]);
+  assert.match(appliquer([{ type: "annuler_tout", table: null }])[0].texte, /pour quelle table/);
+  assert.equal(nettoyer([{ type: "annuler_tout", table: 30 }])[0].type, "annuler_tout");
+});
+
 await test("bon prêt : message court pour le serveur", () => {
   const bar = etat.tickets.find((t) => t.destination === "bar");
   const r = marquerPret(etat, bar.id);

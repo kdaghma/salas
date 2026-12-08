@@ -239,6 +239,22 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
         break;
       }
 
+      // « On annule tout pour la 52 » : vide toute la commande et retire les bons du bar et de la cuisine.
+      // La table reste ouverte (couverts et allergies sont gardés).
+      case "annuler_tout": {
+        const t = table(a.table, false);
+        if (!t) { dire(2, a.table ? `Table ${a.table} introuvable.` : "Tout annuler : pour quelle table ?"); break; }
+        const articles = [...t.enAttente, ...t.envoyees].reduce((s, l) => s + l.quantite, 0);
+        const bons = etat.tickets.filter((ticket) => ticket.table === t.numero).length;
+        t.enAttente = [];
+        t.envoyees = [];
+        etat.tickets = etat.tickets.filter((ticket) => ticket.table !== t.numero);
+        if (!articles) { dire(3, `Table ${t.numero} : rien à annuler.`); break; }
+        dire(2, `Table ${t.numero} : tout annulé, ${articles} article${articles > 1 ? "s" : ""}${bons ? ", bons retirés du bar et de la cuisine" : ""}.`);
+        noter("annulation_totale", `table ${t.numero}, ${articles} article(s)`);
+        break;
+      }
+
       case "rupture": {
         const p = trouverProduit(etat, a);
         if (!p) { dire(2, "Produit épuisé introuvable sur la carte."); break; }

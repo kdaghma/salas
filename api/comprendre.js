@@ -3,7 +3,7 @@
 // sont appliquées ensuite par logique.js, de façon prévisible.
 import { json, verifierCode } from "./_commun.js";
 
-const TYPES = new Set(["ouvrir_table", "commande", "envoyer", "annuler", "rupture", "reappro", "allergie", "inconnu"]);
+const TYPES = new Set(["ouvrir_table", "commande", "envoyer", "annuler", "annuler_tout", "rupture", "reappro", "allergie", "inconnu"]);
 
 const INSTRUCTIONS = `Tu es l'assistant vocal d'une équipe de restaurant en France.
 Tu reçois la carte du restaurant et une phrase prononcée par un serveur, un barman ou un cuisinier.
@@ -14,7 +14,9 @@ Types d'actions possibles :
 - {"type":"commande","table":"12","lignes":[{"produit_id":"PLT-014","nom":"Côte de bœuf","quantite":2,"format":null,"modificateurs":["saignante"]}]}
 - {"type":"envoyer","table":"12","confirmer":false}  (ex. « envoie la 12 », « c'est bon pour la 12 », « une suite pour la 4 »)
   "confirmer": true UNIQUEMENT si la phrase confirme explicitement un plat signalé pour une allergie (« envoie quand même », « je confirme, le client est d'accord »).
-- {"type":"annuler","table":"21","produit_id":"PLT-020","nom":"Tartare de bœuf"}
+- {"type":"annuler","table":"21","produit_id":"PLT-020","nom":"Tartare de bœuf"}  (UN produit précis : « annule le tartare de la 21 »)
+- {"type":"annuler_tout","table":"21"}  (TOUTE la commande de la table : « on annule tout pour la 21 », « annule toute la 21 », « la 21 annule tout », « vide la 21 », « les clients de la 21 sont partis »)
+  Si la phrase dit « tout » sans nommer de produit, c'est TOUJOURS "annuler_tout", jamais "annuler".
 - {"type":"rupture","produit_id":"VIN-088","nom":"Côtes-du-rhône"}  (ex. « plus de côtes-du-rhône », « on n'a plus de menthe »)
 - {"type":"reappro","produit_id":"VIN-088","nom":"Côtes-du-rhône"}  (ex. « côtes-du-rhône réapprovisionné », « on a de nouveau du… »)
 - {"type":"allergie","table":"8","allergenes":["gluten"]}  (ex. « table 8, sans gluten », « la 3 est allergique aux fruits à coque »)
