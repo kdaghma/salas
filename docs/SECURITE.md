@@ -7,15 +7,17 @@ API, etc.). Chaque nouvelle fonction doit être relue avec cette liste.
 ## Protections en place
 
 ### Entrées et affichage (failles 21 à 23, 33, 39)
-- Tout texte affiché passe par `esc()` dans `app.js` avant d'aller dans `innerHTML` : noms de
-  produits, de comptes, de tables, phrases entendues, messages.
-- Aucun `eval`, aucun `new Function`, aucun gestionnaire `onclick="…"` dans le HTML.
+- L'interface est construite avec **React** : tout texte affiché (noms de produits, de comptes,
+  de tables, phrases entendues, messages, y compris ceux des autres téléphones) est échappé
+  automatiquement. **Interdit** : `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`.
+- Aucun gestionnaire `onclick="…"` dans le HTML.
 - **Politique de sécurité du contenu (CSP)** dans `vercel.json` : seuls les scripts et les styles
   du site lui-même sont acceptés (`script-src 'self'`, `style-src 'self'`, sans `unsafe-inline`).
   Une injection HTML ne pourrait donc ni lancer de JavaScript ni modifier l'apparence de la page.
-- Conséquence : **aucun attribut `style="…"`** dans `index.html` ni dans le HTML produit par
-  `app.js`. Tous les styles sont dans `styles.css` ; les teintes des catégories sont des classes
-  (`.t0` à `.t9`).
+- Conséquence : **aucun attribut `style="…"`** ni propriété React `style={…}`. Tous les styles
+  sont dans `styles.css` ; les teintes des catégories sont des classes (`.t0` à `.t9`). La page
+  compilée par Vite ne contient aucun script ni style en ligne (`assetsInlineLimit: 0`, pas de
+  carte du code source publiée).
 
 ### Pollution de prototype (failles 30, 31)
 - Les numéros de table sont validés : lettres, chiffres, espace ou tiret, 12 caractères au plus
@@ -75,6 +77,43 @@ API, etc.). Chaque nouvelle fonction doit être relue avec cette liste.
   Le téléphone ne reçoit qu'un message générique.
 - Réponses API marquées `Cache-Control: no-store`.
 
+### Carnet commun (failles 1 à 10, 41, 42, 100, 106, 113, 124, 129)
+Détail du fonctionnement : [CARNET.md](CARNET.md).
+- **Aucun accès direct à la base depuis un téléphone.** Les tables ont la RLS activée **sans
+  aucune règle**, les droits sont retirés aux rôles `anon` et `authenticated`, et les fonctions SQL
+  ne sont exécutables que par `service_role`. Testé dans `tests/sql.mjs` (« permission denied »).
+- **La clé secrète Supabase reste dans Vercel.** La réponse de `/api/carnet` ne contient que
+  l'adresse du projet et la clé publique. Une clé secrète mise par erreur dans la variable
+  publique (même valeur, `sb_secret_…`, ou ancienne clé `service_role`) n'est jamais envoyée
+  (`configCarnet`, testé).
+- **Injection SQL impossible** : les données passent en paramètres JSON des fonctions SQL ; aucune
+  requête n'est fabriquée en collant du texte. Le seul SQL dynamique (`realtime.send`) utilise
+  `execute … using`.
+- **Le serveur ne fait pas confiance au téléphone** : chaque opération est recopiée champ par
+  champ, typée et bornée (`operationPropre` : 10 actions, quantités 1 à 99, numéro de table
+  validé, ticket `T` + chiffres, moyen de paiement en liste blanche, carte de 1 000 produits au plus
+  nettoyée par `produitsPropres`). Les champs internes (`silencieux`) sont refusés. Puis les
+  **règles** (`logique.js`) sont réappliquées sur l'état relu dans la base.
+- **Corps limité à 300 Ko**, mesuré sur ce qui est vraiment reçu (pas seulement l'en-tête).
+- **Limite de débit propre au carnet** (600 appels par minute et par adresse,
+  `LIMITE_CARNET_PAR_MINUTE`) : tous les téléphones d'un restaurant partagent souvent la même
+  adresse IP. Elle ne consomme pas le crédit de l'IA (compteurs séparés).
+- **Rejeu et concurrence** : identifiant unique par action (anti-doublon en base) ; chaque écriture
+  vérifie la version lue (aucune écriture perdue, testé avec 6 écritures simultanées).
+- **Temps réel** : le canal ne transporte que « version N ». Son nom est un secret aléatoire de
+  122 bits, donné seulement aux téléphones qui ont le code d'accès. Même entendu par un tiers, il ne
+  révèle aucune donnée du service.
+- **Un seul restaurant par déploiement** (`CARNET_RESTAURANT`, validé) : un téléphone ne peut pas
+  demander les données d'un autre restaurant.
+- **Erreurs** : le détail des erreurs Supabase reste dans les journaux Vercel ; le téléphone reçoit
+  « Carnet commun indisponible ».
+- **RGPD** : données en région Paris, aucun audio stocké, messages effacés après 7 jours,
+  services fermés après 90 jours (`carnet_nettoyer`). Le nom de la personne n'est gardé que là où
+  il sert (qui a ouvert la table, qui a confirmé une allergie, qui a encaissé) : aucun classement
+  ni suivi des employés.
+- **Copie locale** : une copie du carnet abîmée ou modifiée sur l'appareil est remplacée par un
+  carnet vide (`carnetValide`) ; les actions en attente repassent de toute façon par le serveur.
+
 ### IA : injection de consignes
 - Les textes envoyés à Mistral (carte, tables, vocabulaire du restaurant) sont raccourcis et
   nettoyés des caractères de contrôle (`court()` dans `api/comprendre.js`). Le vocabulaire est
@@ -83,6 +122,41 @@ API, etc.). Chaque nouvelle fonction doit être relue avec cette liste.
 - La réponse de l'IA est filtrée par `nettoyer()` : types d'actions connus, champs typés, longueurs
   et quantités bornées (1 à 99). Même si l'IA était trompée, elle ne pourrait produire que des
   actions ordinaires, qui sont ensuite soumises aux droits du poste.
+
+### Page de connexion (failles 21 à 23, 30, 41 à 45, 106, 140, 141)
+Détail du fonctionnement : [CONNEXION.md](CONNEXION.md).
+- **Seule la clé publique** (anon / publishable) arrive dans le navigateur, par `/api/config`.
+  Une clé secrète mise par erreur dans `SUPABASE_ANON_KEY` (même valeur que la secrète,
+  `sb_secret_…`, ou ancienne clé `service_role`) est refusée : la page dit alors « pas encore
+  configurée » (`configPublique`, testé). `/api/config` a sa propre limite de débit (120 par
+  minute et par adresse, `LIMITE_CONFIG_PAR_MINUTE`).
+- **Table `profils`** : RLS activée, une seule règle (`select` de **sa propre ligne**,
+  `id = auth.uid()`), aucun droit d’écriture pour `anon` et `authenticated`. Se donner le rôle
+  `admin`, créer ou supprimer un profil, lire celui d’un autre ou lire sans être connecté :
+  tout est refusé (testé dans `tests/sql.mjs`). Le rôle est contrôlé par la base (liste fermée).
+- **Mot de passe jamais gardé** : il part une seule fois vers Supabase, puis le champ est vidé. Le
+  stockage ne contient que les jetons, l’identifiant et l’heure d’expiration (testé, y compris
+  dans Chrome). Formulaire en `POST` et bouton bloqué tant que le script n’est pas prêt : le mot
+  de passe ne peut pas finir dans l’adresse ni dans l’historique.
+- **Session vérifiée avant usage** (`sessionDepuis`) : jetons au bon format, identifiant UUID,
+  expiration valide ; une session abîmée ou trafiquée dans le stockage est ignorée. Supabase
+  vérifie la signature à chaque appel. Renouvelée avant expiration ; refusée par Supabase =
+  effacée.
+- **Liens e-mail** (mot de passe oublié, invitation) : les jetons sont lus puis **effacés de
+  l’adresse** aussitôt (`history.replaceState`), jamais transmis à un autre site
+  (`Referrer-Policy: no-referrer`). La session du lien reste en mémoire et n’est gardée
+  qu’après le choix du nouveau mot de passe.
+- **Pas d’énumération des comptes** : « Mot de passe oublié » donne la même réponse, que
+  l’adresse existe ou non ; la connexion dit seulement « E-mail ou mot de passe incorrect ».
+- **Force brute** : limites d’essais de Supabase Auth (message « Trop d’essais ») ; « Mot de
+  passe oublié » bloqué une minute après chaque envoi. Inscriptions libres **désactivées** dans
+  Supabase (seul le responsable crée les comptes).
+- **Pas de redirection ouverte** : la page d’arrivée vient d’une liste fixe
+  (`pageDuRole`, lue avec `Object.hasOwn` : `constructor` ou `__proto__` ne sont pas des rôles).
+- **Affichage** : `textContent` uniquement (prénom, messages) ; aucun style ni script en ligne, le
+  script ne change que des classes et l’attribut `data-etape`.
+- **Déconnexion** : Supabase annule la session (`/auth/v1/logout`), puis l’appareil l’oublie,
+  même hors ligne. `login.html?sortie` sert à changer de compte sur un téléphone partagé.
 
 ### En-têtes et publication (failles 35 à 38, 137, 143, 147)
 `vercel.json` ajoute à chaque page les en-têtes suivants :
@@ -96,7 +170,10 @@ API, etc.). Chaque nouvelle fonction doit être relue avec cette liste.
 | `Permissions-Policy` | Micro autorisé pour le site uniquement. Caméra, position, paiement : interdits |
 | `Strict-Transport-Security` | HTTPS obligatoire |
 
-`.vercelignore` empêche de publier `docs/`, `tests/`, les fichiers `.md` et tout fichier `.env`.
+`.vercelignore` empêche de publier `docs/`, `tests/`, `supabase/`, les fichiers `.md` et tout
+fichier `.env`. `connect-src` n'autorise, en plus du site, que `https://*.supabase.co` (la connexion des comptes) et
+`wss://*.supabase.co` (le temps réel).
+Pour fermer encore plus, remplacer `*` par l'identifiant exact du projet Supabase.
 
 ### Fichiers importés (failles 28, 98, 129)
 - Carte CSV : 1 Mo au maximum, lue comme du texte seulement, jamais exécutée.
@@ -111,22 +188,32 @@ API, etc.). Chaque nouvelle fonction doit être relue avec cette liste.
   recalculé à partir des prix de la carte, jamais fourni par l'écran.
 
 ### Dépendances (failles 149, 150)
-- Aucune dépendance npm. Rien à mettre à jour, aucun paquet piégé possible. Avant d'en ajouter une,
-  se demander si c'est indispensable, puis verrouiller sa version.
+- Depuis 0.8.0 : `react` et `react-dom` (affichage), `vite` et `@vitejs/plugin-react`
+  (compilation, jamais publiés), `@electric-sql/pglite` (tests uniquement). Versions **figées**
+  dans `package.json` et `package-lock.json` (installer avec `npm ci`).
+- Aucune bibliothèque côté serveur : `api/` n'utilise que Node et `fetch` (pas de SDK Supabase).
+- `npm audit` à lancer avant chaque mise en ligne (0 vulnérabilité connue au 15/12/2026). Avant
+  d'ajouter un paquet, se demander s'il est indispensable.
 
 ## Limites connues
 
 Réglées en 0.6.0 : récupération du code PIN du directeur (code de secours), limite de débit de
 l'API (premier niveau), `unsafe-inline` dans la CSP, codes PIN de directeur trop courts.
 
-Restent à traiter au jour 3, avec Supabase (elles ne peuvent pas être réglées tant que tout reste
-sur un seul appareil) :
+Réglées en 0.8.0 : les règles du service sont réappliquées par le serveur, qui revérifie chaque
+opération (le serveur fait foi) ; les données du service sont gardées hors de l'appareil.
 
-1. **Les droits sont vérifiés sur l'appareil, pas sur un serveur.** Une personne qui sait ouvrir les
-   outils de développement du navigateur pourrait modifier les données locales, et donc son poste.
-   La vraie protection viendra d'un serveur qui vérifie chaque action (contrôle côté serveur, faille 42).
-2. **`APP_CODE` est un code partagé** par tout l'appareil. Il sera remplacé par une vraie connexion
-   par compte sur le serveur.
+Restent à traiter (prochaine étape : l'équipe dans le carnet commun) :
+
+1. **Les droits du poste sont vérifiés sur l'appareil.** Le serveur réapplique les règles du
+   service, mais il ne sait pas encore **qui** agit : l'équipe et les codes PIN restent sur chaque
+   téléphone, et le nom de l'auteur est déclaré par le téléphone. Une personne qui a le code
+   d'accès et qui sait fabriquer une requête pourrait faire une action que son poste n'a pas le
+   droit de faire (faille 42). Remède prévu : équipe et codes PIN dans le carnet, vérification du
+   PIN par le serveur, jeton de session signé, `filtrerActions` appliqué côté serveur.
+2. **`APP_CODE` est un code partagé** par tous les téléphones. Quiconque le connaît peut lire le
+   service et agir dessus. Le changer si un ancien employé le connaît (Vercel, puis Équipe →
+   Réglages sur chaque téléphone). Il sera remplacé par une connexion par compte sur le serveur.
 3. **Les noms des comptes sont visibles** sur l'écran de connexion. C'est le fonctionnement normal
    d'une caisse partagée, mais cela facilite la faille 45 (énumération des comptes). Le blocage
    après 5 échecs limite le risque.
@@ -136,17 +223,34 @@ sur un seul appareil) :
 5. **La limite de débit est par instance Vercel.** Elle arrête un abus simple, pas une attaque
    répartie. Ajouter la règle du pare-feu Vercel pour une limite globale.
 6. **Le journal de sécurité est sur l'appareil** : quelqu'un qui efface les données du site
-   l'efface aussi. Il sera gardé sur le serveur au jour 3.
+   l'efface aussi. Il ira dans le carnet avec l'équipe. (Le journal **du service**, lui, est
+   désormais gardé dans le carnet.)
+7. **La caisse ne demande pas encore la connexion par compte** (0.9.0). `login.html` vérifie
+   l’e-mail, le mot de passe et le rôle, mais `index.html` garde ses comptes et codes PIN sur
+   l’appareil, et `/api/carnet` vérifie encore `APP_CODE`. `admin.html` ne protège que
+   l’affichage : les futures données des responsables devront être protégées par une règle RLS
+   ou une fonction serveur qui vérifie le jeton. Remède prévu : la caisse et `/api/carnet`
+   vérifient la session Supabase et le rôle.
+8. **Session de connexion dans le localStorage** : lisible par un script injecté dans la page (la
+   CSP stricte l’empêche). Elle expire et se renouvelle ; déconnexion sur téléphone partagé.
+9. **Canal temps réel public** : protégé par son nom secret, il n'est pas chiffré pour un seul
+   destinataire. Il ne contient que des numéros de version ; ne jamais y ajouter de donnée.
 
 ## Liste de contrôle à chaque modification
 
-- [ ] Tout texte venant d'une personne, d'un fichier ou de l'IA est-il échappé (`esc`) avant affichage ?
+- [ ] Aucun `dangerouslySetInnerHTML` / `innerHTML` : React affiche tout texte comme du texte ?
 - [ ] Une nouvelle action ou un nouveau geste vérifie-t-il le droit du poste ?
 - [ ] Les nombres sont-ils bornés (pas de négatif, pas d'énorme) ? Les textes ont-ils une longueur maximale ?
 - [ ] Une nouvelle clé d'objet venant de l'extérieur est-elle validée et lue avec `Object.hasOwn` ?
 - [ ] Un nouveau message d'erreur serveur ne révèle-t-il rien d'interne ?
 - [ ] Une nouvelle ressource externe (police, script, API) est-elle vraiment nécessaire ? Sinon la CSP la bloquera, et c'est voulu.
-- [ ] Aucun attribut `style="…"` ajouté (la CSP les bloque) : utiliser une classe de `styles.css`.
+- [ ] Aucun attribut `style="…"` ni `style={…}` ajouté (la CSP les bloque) : utiliser une classe de `styles.css`.
+- [ ] Une nouvelle opération ou un nouveau champ envoyé au carnet est-il contrôlé par `operationPropre` (`api/_carnet.js`) ?
+- [ ] Une nouvelle table SQL a-t-elle la RLS activée et ses droits retirés à `anon` / `authenticated` ? Une nouvelle fonction SQL a-t-elle son `revoke execute` ?
+- [ ] Rien de secret ne passe par le canal temps réel ni dans la réponse de `/api/carnet` ?
 - [ ] Un nouvel export de données neutralise-t-il les formules (`celluleCSV`) ?
 - [ ] Un nouvel événement sensible (connexion, droits, réglages) est-il noté dans le journal de sécurité, sans secret ?
+- [ ] Une nouvelle lecture de Supabase depuis le navigateur passe-t-elle par la clé publique et une règle RLS qui limite aux lignes de la personne ? Aucun droit d’écriture sur `profils` ?
+- [ ] Une nouvelle redirection va-t-elle vers une page d’une liste fixe (jamais une adresse lue dans l’URL) ?
+- [ ] Aucun mot de passe ni jeton n’est écrit dans le stockage, l’adresse ou un journal (seule la session de `auth.js`) ?
 - [ ] Un test automatique couvre-t-il le cas piégé ?

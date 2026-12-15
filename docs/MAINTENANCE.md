@@ -2,20 +2,37 @@
 
 ## Tester sur le PC
 
-**Tests automatiques**, sans clé Mistral ni navigateur :
+**Une seule fois** (et après chaque changement de `package.json`), depuis le dossier
+`assistant-salle` :
 ```
-node tests/test.mjs
+npm ci
 ```
-Tous les tests doivent passer avant chaque mise en ligne.
 
-**Voir l'écran**, depuis le dossier `assistant-salle` :
+**Tests automatiques**, sans clé Mistral, sans Supabase, sans navigateur :
 ```
-npx serve .
+npm test
 ```
-Ouvrir ensuite l'adresse affichée, **avec `localhost`** et non une adresse IP : la vérification des
-codes PIN exige une adresse sécurisée (https ou localhost). En local, la voix et la compréhension ne marchent pas, car elles
-ont besoin du serveur Vercel. Tout le reste fonctionne : la carte, les tables, les tuiles et les
-envois. Pour voir la version téléphone, réduire la largeur de la fenêtre.
+Cela lance `tests/test.mjs` (règles, droits, serveur, attaques, synchro) puis `tests/sql.mjs` (la
+vraie base PostgreSQL sur PGlite, avec un scénario à deux téléphones). Tous les tests doivent
+passer avant chaque mise en ligne.
+
+**Voir l'écran avec les fonctions serveur** (voix, compréhension, carnet) :
+```
+npx vercel dev
+```
+La première fois, la commande demande de se connecter à Vercel et de relier le dossier au projet.
+Elle lit les variables du projet Vercel. Ouvrir ensuite l'adresse affichée, **avec `localhost`** :
+la vérification des codes PIN exige une adresse sécurisée (https ou localhost). La page de
+connexion par compte est à `http://localhost:3000/login.html` ([CONNEXION.md](CONNEXION.md)).
+
+**Voir seulement l'écran** (sans voix ni carnet : l'appli reste « Sur cet appareil ») :
+```
+npm run dev
+```
+Pour voir la version téléphone, réduire la largeur de la fenêtre.
+
+**Vérifier la version de production** : `npm run build` compile dans `dist/`, puis
+`npm run apercu` la sert en local.
 
 ## Mettre en ligne
 
@@ -38,7 +55,20 @@ créé par une commande mal tapée avec des guillemets « courbes ».
 | `MISTRAL_API_KEY` | oui | clé Mistral |
 | `APP_CODE` | oui | code d'accès demandé au démarrage |
 | `MISTRAL_MODEL` | non | modèle de compréhension (par défaut `mistral-small-latest`) |
-| `LIMITE_PAR_MINUTE` | non | appels autorisés par minute et par adresse (par défaut 30) |
+| `LIMITE_PAR_MINUTE` | non | appels à l'IA autorisés par minute et par adresse (par défaut 30) |
+| `SUPABASE_URL` | pour le carnet | adresse du projet Supabase (`https://xxxx.supabase.co`) |
+| `SUPABASE_SECRET_KEY` | pour le carnet | clé **secrète** Supabase (`sb_secret_…`, ou ancienne `service_role`) |
+| `SUPABASE_PUBLISHABLE_KEY` | conseillé | clé publique (`sb_publishable_…`, ou ancienne `anon`) : temps réel |
+| `CARNET_RESTAURANT` | non | nom court du restaurant dans le carnet (par défaut `principal`) |
+| `LIMITE_CARNET_PAR_MINUTE` | non | appels au carnet par minute et par adresse (par défaut 600) |
+| `SUPABASE_ANON_KEY` | pour la connexion | clé **publique** pour `login.html` (`sb_publishable_…`, ou ancienne `anon`). Inutile si `SUPABASE_PUBLISHABLE_KEY` est déjà là |
+| `LIMITE_CONFIG_PAR_MINUTE` | non | appels à `/api/config` par minute et par adresse (par défaut 120) |
+
+Mise en place de Supabase pas à pas : [CARNET.md](CARNET.md). Page de connexion par compte
+(réglages Supabase Auth, création des comptes, table `profils`) : [CONNEXION.md](CONNEXION.md).
+
+**Compilation** : Vercel lance `npm run build` (Vite) à chaque mise en ligne et publie `dist/`
+(réglé dans `vercel.json`). Les fonctions serveur (`api/`) tournent à Paris (`cdg1`).
 
 **Limite de débit globale (conseillé)** : la limite intégrée compte par instance Vercel. Pour une
 limite sur tout le site, dans Vercel → projet → **Firewall** → **Rules** → « Add rule » : condition
@@ -51,7 +81,7 @@ Le code `APP_CODE` doit aussi être tapé dans l'appli : à la première install
 Équipe → Réglages.
 
 **Fichiers de configuration Vercel** :
-- `vercel.json` : en-têtes de sécurité. Si une nouvelle ressource externe est vraiment nécessaire
+- `vercel.json` : compilation, région, en-têtes de sécurité. Si une nouvelle ressource externe est vraiment nécessaire
   (police, script, API), il faut l'autoriser dans la `Content-Security-Policy`, sinon le navigateur
   la bloque.
 - `.vercelignore` : fichiers jamais publiés.
@@ -79,6 +109,13 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
   journal de sécurité (Équipe) ;
 - encaisser une table : elle se ferme, le total apparaît dans Salle et dans les statistiques ;
 - « Exporter le service » : le fichier s'ouvre dans un tableur ;
+- avec le carnet : la pastille est verte « Service partagé » ; une commande envoyée depuis un
+  téléphone apparaît en Cuisine sur un autre en quelques secondes ; « Prêt » n'est dit qu'au
+  serveur de la table ; en mode avion, l'action reste « en attente » puis part au retour du réseau ;
+- `/login.html` : un mauvais mot de passe affiche « E-mail ou mot de passe incorrect » ; un compte
+  `serveur` arrive sur la caisse, un compte `admin` sur l'espace responsable ; en revenant sur
+  `/login.html`, on est renvoyé tout de suite sur sa page ; `/login.html?sortie` déconnecte ;
+- « Mot de passe oublié » : l'e-mail arrive, le lien ouvre « Nouveau mot de passe » ;
 - dans les outils du navigateur (onglet Réseau), la page a bien l'en-tête `Content-Security-Policy`.
 
 ## Dépannage
@@ -103,6 +140,10 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 | « Addition » absent du ticket | aucun article envoyé, ou poste sans le droit « encaisser » | envoyer la commande ; régler le poste dans Équipe |
 | « … : non autorisé pour … » | le poste n'a pas ce droit | le directeur règle le type de poste dans Équipe |
 | Une ressource ne se charge pas, avec une erreur « Content Security Policy » dans la console | ressource externe bloquée | voir `vercel.json` (c'est voulu, n'ajouter que le strict nécessaire) |
+| Page blanche après une mise en ligne | erreur de compilation | Vercel → Deployments → le déploiement → Build Logs ; en local, `npm run build` |
+| « Cannot find module » en local | dépendances pas installées | `npm ci` |
+| Problème de carnet commun (pastille, retard, « indisponible ») | — | voir le dépannage de [CARNET.md](CARNET.md) |
+| Problème sur la page de connexion (« pas encore configurée », « pas encore de rôle », e-mail qui n'arrive pas) | — | voir le dépannage de [CONNEXION.md](CONNEXION.md) |
 
 ## Tenir la documentation à jour
 
@@ -116,6 +157,8 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 | une action, une règle, la consigne Mistral | `docs/ACTIONS.md` |
 | l'écran, le style, un geste | `docs/INTERFACE.md` |
 | un fichier, l'état, le stockage, la sécurité | `docs/ARCHITECTURE.md` |
+| le carnet commun, `supabase/schema.sql`, `api/carnet.js`, `synchro.js` | `docs/CARNET.md` |
 | l'installation, Vercel, les tests, un nouveau problème connu | `docs/MAINTENANCE.md` |
 | les comptes, les droits, une protection, une limite de sécurité | `docs/SECURITE.md` |
+| la page de connexion (`login.*`, `admin.*`, `auth.js`, `api/config.js`, table `profils`) | `docs/CONNEXION.md` (+ `docs/SECURITE.md`) |
 | ce que l'appli sait faire | la liste du `README.md` |

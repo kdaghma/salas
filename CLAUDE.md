@@ -1,8 +1,10 @@
 # Assistant de salle : règles du projet
 
 Assistant vocal pour les serveurs de restaurant : voix → Voxtral → Mistral Small → actions →
-`logique.js`. Site statique et fonctions serveur Vercel, sans framework ni compilation. Tout est en
-français, y compris les noms de variables et les messages.
+`logique.js` → carnet commun (Supabase, via `/api/carnet` qui réapplique `logique.js`). Interface
+React 19 compilée par Vite (`src/`), fonctions serveur Vercel (`api/`, sans bibliothèque). Page de
+connexion par compte (`login.html`, `login.js`, `auth.js`, `admin.html`) en JavaScript simple, sans
+React (docs/CONNEXION.md). Tout est en français, y compris les noms de variables et les messages.
 
 ## Documentation obligatoire
 
@@ -19,12 +21,21 @@ français, y compris les noms de variables et les messages.
 Le site doit rester viable face aux failles web courantes (injections, XSS, prototype pollution,
 force brute, CSRF, fuite d'informations, etc.). À chaque modification :
 - appliquer la liste de contrôle de `docs/SECURITE.md` ;
-- échapper tout texte affiché (`esc`), valider et borner toute entrée (personne, fichier, IA),
-  lire les objets venant de l'extérieur avec `Object.hasOwn` ;
+- laisser React échapper le texte : jamais `dangerouslySetInnerHTML` ni `innerHTML` ; valider et
+  borner toute entrée (personne, fichier, IA, téléphone vers serveur), lire les objets venant de
+  l'extérieur avec `Object.hasOwn` ;
 - vérifier le droit du poste pour toute action (`filtrerActions` / `autorise`) ;
 - ne jamais renvoyer de détail interne dans une erreur serveur, ne jamais exposer de clé ;
 - ne pas ajouter de ressource externe ni de dépendance sans nécessité (la CSP les bloque) ;
-- aucun style en ligne (`style="…"`, bloc `<style>`) : la CSP les bloque, tout va dans `styles.css` ;
+- aucun style en ligne (`style="…"`, `style={…}`, bloc `<style>`, `element.style`) : la CSP les
+  bloque, tout va dans `styles.css` (caisse) ou `login.css` (connexion, espace admin) ;
+- carnet commun : la clé secrète Supabase ne quitte jamais Vercel ; toute opération reçue passe
+  par `operationPropre` ; toute table SQL a la RLS activée et ses droits retirés aux clés
+  publiques ; le canal temps réel ne transporte jamais de donnée ;
+- page de connexion : le navigateur n’utilise que la clé publique (`/api/config`, `configPublique`) ;
+  le mot de passe n’est jamais gardé (seule la session de `auth.js`) ; redirections vers la liste
+  fixe `PAGES` ; `profils` reste en lecture seule pour `authenticated` (chacun sa ligne), aucun
+  droit d’écriture ; affichage par `textContent` uniquement ;
 - tout export de données passe par `celluleCSV` (injection de formule) ;
 - noter les événements sensibles dans le journal de sécurité (`noter`), sans jamais y écrire un secret ;
 - ajouter un test pour le cas piégé, et mettre à jour `docs/SECURITE.md`.
@@ -34,10 +45,13 @@ force brute, CSRF, fuite d'informations, etc.). À chaque modification :
 - Les droits et l'équipe sont dans `comptes.js`. Seul un directeur modifie l'équipe. Un nouveau
   droit ou réglage demande d'augmenter `VERSION_EQUIPE` et de compléter `migrerEquipe()`.
 - Les règles du service sont dans `logique.js` uniquement. L'IA ne fait que traduire la phrase en
-  actions.
+  actions. Toute modification du service passe par `appliquerOperation` (téléphone : `executer`
+  dans `src/service.js` ; serveur : `api/_carnet.js`).
+- L'interface ne change l'état que par `src/service.js` / `src/interface.js` (`changer`) ; les
+  composants de `src/composants/` affichent et appellent ces fonctions.
 - Une nouvelle action suit la liste de `docs/ACTIONS.md` (« Ajouter une nouvelle action »).
-- `node tests/test.mjs` doit passer avant de rendre la main. Ajouter un test pour chaque nouvelle
-  règle.
+- `npm test` (tests unitaires + tests SQL) et `npm run build` doivent passer avant de rendre la
+  main. Ajouter un test pour chaque nouvelle règle.
 - Ne jamais affaiblir la sécurité allergie : pas d'envoi sans confirmation explicite.
 - Les actions destructrices demandent un second appui, jamais `confirm()` (bloquant sur iPhone).
 - Design (refait en 0.7.0 d'après la maquette du directeur) : cartes arrondies, pilules, boutons

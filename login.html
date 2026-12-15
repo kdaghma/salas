@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0c0c0d">
+  <meta name="robots" content="noindex">
+  <title>Connexion · Assistant de salle</title>
+  <!-- Aucun style ni script dans la page (CSP) : tout est dans login.css et login.js -->
+  <link rel="stylesheet" href="/login.css">
+</head>
+<body class="connexion">
+  <header class="entete">
+    <span class="marque">Assistant de salle</span>
+    <a class="btn-passer" href="#arrivee">Se connecter</a>
+  </header>
+
+  <main>
+    <!-- ======= Présentation : la salle en 3D, les serveurs se déplacent au fil du défilement ======= -->
+    <section class="histoire" id="histoire" aria-labelledby="titre-histoire">
+      <h1 id="titre-histoire" class="cache-visuel">Comment marche l'assistant de salle</h1>
+
+      <!-- Décor seulement (aria-hidden) : le texte lisible est dans les légendes plus bas -->
+      <div class="scene" id="scene" data-etape="0" aria-hidden="true">
+        <div class="salle3d">
+          <div class="comptoir bar">
+            <div class="dessus"></div>
+            <div class="face"><span>Bar</span></div>
+            <div class="bon"><b>Bar · T12</b><span>2 cafés</span></div>
+          </div>
+          <div class="comptoir cuisine">
+            <div class="dessus"></div>
+            <div class="face"><span>Cuisine</span><span class="pret">Prêt</span></div>
+            <div class="bon"><b>Cuisine · T12</b><span>1 mousse</span></div>
+          </div>
+
+          <div class="table t12"><span>12</span><div class="etiquette">Réglée</div></div>
+          <div class="table t14"><span>14</span></div>
+          <div class="table t7"><span>7</span></div>
+          <div class="table t3"><span>3</span></div>
+          <div class="table t9"><span>9</span></div>
+
+          <div class="serveur a">
+            <div class="ombre"></div>
+            <div class="debout">
+              <div class="bulle voix">« Table 12, deux cafés, une mousse »</div>
+              <div class="bulle oreille"><small>Oreillette</small>« 12, prête en cuisine »</div>
+              <div class="corps">
+                <div class="tete"></div><div class="buste"></div><div class="tablier"></div>
+                <div class="bras"><div class="assiette"></div></div>
+                <div class="jambe g"></div><div class="jambe d"></div>
+              </div>
+            </div>
+          </div>
+          <div class="serveur b">
+            <div class="ombre"></div>
+            <div class="debout">
+              <div class="corps">
+                <div class="tete"></div><div class="buste"></div><div class="tablier"></div>
+                <div class="bras"><div class="assiette"></div></div>
+                <div class="jambe g"></div><div class="jambe d"></div>
+              </div>
+            </div>
+          </div>
+          <div class="serveur c">
+            <div class="ombre"></div>
+            <div class="debout">
+              <div class="corps">
+                <div class="tete"></div><div class="buste"></div><div class="tablier"></div>
+                <div class="bras"><div class="assiette"></div></div>
+                <div class="jambe g"></div><div class="jambe d"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ol class="etapes">
+        <li class="etape actif">
+          <div class="legende">
+            <small>Le service commence</small>
+            <b>Chaque serveur a son assistant.</b>
+            <p>Un téléphone dans la poche, une oreillette. L'assistant suit toute la salle avec vous.</p>
+          </div>
+        </li>
+        <li class="etape">
+          <div class="legende">
+            <small>À la voix</small>
+            <b>« Table 12, deux cafés, une mousse. »</b>
+            <p>C'est noté sur la bonne table, sans toucher l'écran. Les allergies sont toujours confirmées avant l'envoi.</p>
+          </div>
+        </li>
+        <li class="etape">
+          <div class="legende">
+            <small>Les bons</small>
+            <b>Le bon part tout seul.</b>
+            <p>Les boissons au bar, les plats en cuisine. Chaque poste ne voit que ce qui le concerne.</p>
+          </div>
+        </li>
+        <li class="etape">
+          <div class="legende">
+            <small>Le bon serveur</small>
+            <b>« 12, prête en cuisine. »</b>
+            <p>Seul le serveur de la table l'entend. Les autres continuent leur service, sans bruit inutile.</p>
+          </div>
+        </li>
+        <li class="etape">
+          <div class="legende">
+            <small>L'addition</small>
+            <b>Réglée en un geste.</b>
+            <p>Par personne, par part ou en entier. Tous les téléphones partagent le même service, même après une coupure réseau.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- ======= Fin du défilement : le plateau arrive, avec la connexion ======= -->
+    <section class="arrivee" id="arrivee" aria-labelledby="titre-connexion">
+      <div class="plateau" id="plateau">
+        <div class="ticket">
+          <p class="ticket-entete" aria-hidden="true"><span>Assistant de salle</span><span>Connexion</span></p>
+
+          <!-- Connexion : e-mail + mot de passe. method="post" : même sans script, le mot de passe
+               n'irait jamais dans l'adresse (et le bouton reste bloqué tant que le script n'est pas prêt) -->
+          <div id="bloc-connexion">
+            <h2 id="titre-connexion">Bon service.</h2>
+            <p class="sous-titre">Connectez-vous pour prendre votre poste.</p>
+            <form id="formulaire" method="post" novalidate>
+              <label for="email">E-mail</label>
+              <input class="champ" id="email" name="email" type="email" inputmode="email" autocomplete="username"
+                     autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254" required>
+              <label for="mdp">Mot de passe</label>
+              <div class="champ-mdp">
+                <input class="champ" id="mdp" name="mdp" type="password" autocomplete="current-password"
+                       maxlength="128" required>
+                <button class="voir" type="button" data-champ="mdp" aria-controls="mdp" aria-pressed="false">Afficher</button>
+              </div>
+              <p class="message" id="message" role="alert"></p>
+              <button class="bouton" id="valider" type="submit" disabled data-texte="Se connecter">Se connecter</button>
+            </form>
+            <button class="lien" id="oublie" type="button" disabled data-texte="Mot de passe oublié ?">Mot de passe oublié ?</button>
+          </div>
+
+          <!-- Nouveau mot de passe : après le lien « Mot de passe oublié » ou une invitation reçue par e-mail -->
+          <div id="bloc-nouveau" hidden>
+            <h2>Nouveau mot de passe</h2>
+            <p class="sous-titre">8 caractères au moins. Il ne sera pas enregistré sur ce téléphone.</p>
+            <form id="nouveau" method="post" novalidate>
+              <label for="mdp1">Nouveau mot de passe</label>
+              <div class="champ-mdp">
+                <input class="champ" id="mdp1" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+                <button class="voir" type="button" data-champ="mdp1" aria-controls="mdp1" aria-pressed="false">Afficher</button>
+              </div>
+              <label for="mdp2">Encore une fois</label>
+              <input class="champ" id="mdp2" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <p class="message" id="message-nouveau" role="alert"></p>
+              <button class="bouton" id="enregistrer" type="submit" data-texte="Enregistrer et entrer">Enregistrer et entrer</button>
+            </form>
+          </div>
+
+          <p class="ticket-pied">Le mot de passe n'est jamais enregistré par l'appli.</p>
+        </div>
+      </div>
+      <a class="lien revoir" href="#histoire">Revoir la présentation</a>
+    </section>
+  </main>
+
+  <!-- Déjà connecté : on vérifie la session avant d'ouvrir la bonne page -->
+  <div class="verification" aria-live="polite">
+    <span class="roue" aria-hidden="true"></span>
+    <p>Reconnexion…</p>
+  </div>
+
+  <script type="module" src="/login.js"></script>
+</body>
+</html>

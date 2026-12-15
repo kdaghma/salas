@@ -122,7 +122,8 @@ export function decrireLigne(l) {
   return texte;
 }
 
-// Priorités : 1 = critique (allergie), 2 = urgent (rupture, plat prêt, question), 3 = normal
+// Priorités : 1 = critique (allergie), 2 = urgent (rupture, plat prêt, question), 3 = normal,
+// 4 = information (affichée à l'écran, jamais dite dans l'oreillette)
 // Catégories : qui doit l'entendre dans l'oreillette (voir ECOUTES dans comptes.js)
 // auteur : nom de la personne connectée, noté dans le journal
 export function appliquerActions(etatSource, actions, maintenant = new Date().toISOString(), auteur = null) {
@@ -135,7 +136,7 @@ export function appliquerActions(etatSource, actions, maintenant = new Date().to
     const num = String(numero ?? "").trim();
     if (!numeroTableValide(num)) return null;
     if (!Object.hasOwn(etat.tables, num) && creer) {
-      etat.tables[num] = { numero: num, couverts: null, ouverteA: maintenant, allergies: [], enAttente: [], envoyees: [] };
+      etat.tables[num] = { numero: num, couverts: null, ouverteA: maintenant, serveur: auteur, allergies: [], enAttente: [], envoyees: [] };
     }
     return Object.hasOwn(etat.tables, num) ? etat.tables[num] : null;
   };
@@ -325,7 +326,9 @@ export function marquerPret(etatSource, ticketId, maintenant = new Date().toISOS
   const minutes = Math.max(0, Math.round((new Date(maintenant) - new Date(ticket.heure)) / 60000));
   etat.journal.push({ heure: maintenant, type: "pret", detail: `table ${ticket.table}, ${ticket.destination}`, destination: ticket.destination, minutes, ...(auteur ? { par: auteur } : {}) });
   const lieu = ticket.destination === "bar" ? "au bar" : "en cuisine";
-  return { etat, messages: [{ priorite: 2, texte: `${ticket.table}, prête ${lieu}.`, categorie: ticket.destination === "bar" ? "pret_bar" : "pret_cuisine" }] };
+  // Le message va au serveur de la table (s'il est connu), pas à toute la salle
+  const pour = (Object.hasOwn(etat.tables, ticket.table) && etat.tables[ticket.table].serveur) || null;
+  return { etat, messages: [{ priorite: 2, texte: `${ticket.table}, prête ${lieu}.`, categorie: ticket.destination === "bar" ? "pret_bar" : "pret_cuisine", ...(pour ? { pour } : {}) }] };
 }
 
 // ---------- Addition et encaissement ----------
@@ -409,4 +412,58 @@ export function fermerTable(etatSource, numero, maintenant = new Date().toISOStr
   etat.tickets = etat.tickets.filter((t) => t.table !== numero);
   etat.journal.push({ heure: maintenant, type: "fermeture", detail: `table ${numero}`, ...(auteur ? { par: auteur } : {}) });
   return etat;
+}
+
+// ---------- Carte reçue d'un téléphone : contrôlée et bornée ----------
+// Le serveur ne fait jamais confiance à une carte envoyée : chaque champ est recopié, typé et coupé.
+export const PRODUITS_MAX = 1000;
+export function produitsPropres(liste) {
+  if (!Array.isArray(liste)) return [];
+  const texte = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+  const ids = new Set();
+  const propres = [];
+  for (const p of liste.slice(0, PRODUITS_MAX)) {
+    if (!p || typeof p !== "object") continue;
+    const id = texte(p.id, 40);
+    const nom = texte(p.nom, 80);
+    if (!id || !nom || ids.has(id)) continue;
+    ids.add(id);
+    const prix = typeof p.prix === "number" && Number.isFinite(p.prix) && p.prix >= 0 && p.prix <= 100000 ? Math.round(p.prix * 100) / 100 : null;
+    const tableau = (v, n, max) => (Array.isArray(v) ? v.slice(0, n).map((x) => texte(x, max)).filter(Boolean) : []);
+    propres.push({
+      id, nom,
+      categorie: texte(p.categorie, 40) || "Divers",
+      prix,
+      destination: p.destination === "bar" ? "bar" : "cuisine",
+      allergenes: tableau(p.allergenes, 20, 40).map(normaliser).filter(Boolean),
+      formats: tableau(p.formats, 10, 30),
+    });
+  }
+  return propres;
+}
+
+// ---------- Point d'entrée unique : une opération du service ----------
+// Le même code tourne sur le téléphone (réponse immédiate, mode hors ligne) et sur le serveur
+// (/api/carnet), qui fait foi : c'est lui qui écrit dans le carnet commun.
+//   { type: "actions", actions }      phrase ou boutons (actions déjà filtrées par les droits)
+//   { type: "pret", ticket }           bon prêt au bar ou en cuisine
+//   { type: "encaisser", table, mode } addition payée
+//   { type: "fermer", table }          table fermée sans encaissement
+//   { type: "carte", produits }        nouvelle carte
+export function appliquerOperation(etatSource, op, maintenant = new Date().toISOString(), auteur = null) {
+  switch (op?.type) {
+    case "actions": return appliquerActions(etatSource, Array.isArray(op.actions) ? op.actions : [], maintenant, auteur);
+    case "pret": return marquerPret(etatSource, op.ticket, maintenant, auteur);
+    case "encaisser": return encaisser(etatSource, op.table, op.mode, maintenant, auteur);
+    case "fermer": return { etat: fermerTable(etatSource, op.table, maintenant, auteur), messages: [] };
+    case "carte": {
+      const produits = produitsPropres(op.produits);
+      if (!produits.length) return { etat: etatSource, messages: [{ priorite: 2, texte: "Carte vide ou illisible.", categorie: "systeme" }] };
+      const etat = structuredClone(etatSource);
+      etat.produits = produits;
+      etat.epuises = etat.epuises.filter((id) => produits.some((p) => p.id === id));
+      return { etat, messages: [{ priorite: 3, texte: `Carte chargée : ${produits.length} produits.`, categorie: "systeme" }] };
+    }
+    default: return { etat: etatSource, messages: [{ priorite: 3, texte: "Opération inconnue.", categorie: "systeme" }] };
+  }
 }

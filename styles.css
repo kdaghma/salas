@@ -36,6 +36,9 @@ input, select, textarea { font: inherit; color: var(--texte); }
 .marque b { font-size: 16px; font-weight: 600; letter-spacing: .01em; }
 .marque small { display: flex; align-items: center; gap: 6px; color: var(--doux); font-size: 12.5px; }
 .pastille-service { width: 7px; height: 7px; border-radius: 50%; background: var(--pret); }
+/* Carnet commun : vert = partagé, gris = sur cet appareil seulement, ambre = hors ligne (actions en attente) */
+.pastille-service.local { background: var(--tres-doux); }
+.pastille-service.hors-ligne { background: var(--attente); }
 
 /* Onglets : commande segmentée, en pilule */
 #onglets { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--ligne); }
@@ -62,7 +65,9 @@ input, select, textarea { font: inherit; color: var(--texte); }
 .p1 .point, .point.p1 { background: var(--alerte); } .p1 .texte { color: var(--alerte); }
 .p2 .point, .point.p2 { background: var(--attente); } .p2 .texte { color: var(--texte); }
 
-body > *, .caisse > * { min-width: 0; }
+/* Enveloppe de React : transparente pour la mise en page (ses enfants restent ceux de body) */
+#racine { display: contents; }
+body > *, #racine > *, .caisse > * { min-width: 0; }
 main { flex: 1; min-height: 0; overflow: auto; }
 .page { padding: 24px; max-width: 1200px; margin: 0 auto; }
 .titre { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 16px; }

@@ -21,11 +21,18 @@ function egal(a, b) {
 }
 
 // Renvoie une réponse d'erreur si le code d'accès est faux, sinon null
-export function verifierCode(request) {
+export function verifierAcces(request) {
   const code = request.headers.get("x-code-acces") || "";
   if (!process.env.APP_CODE || !egal(code, process.env.APP_CODE)) {
     return json({ erreur: "Code d'accès invalide" }, 401);
   }
+  return null;
+}
+
+// Pareil, et la clé Mistral doit exister (transcription, compréhension)
+export function verifierCode(request) {
+  const refus = verifierAcces(request);
+  if (refus) return refus;
   if (!process.env.MISTRAL_API_KEY) {
     return json({ erreur: "Clé MISTRAL_API_KEY absente dans Vercel" }, 500);
   }
@@ -43,8 +50,10 @@ export function adresseIP(request) {
   return (request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0] || "inconnue").trim().slice(0, 64);
 }
 
-export function limiterDebit(request, { max = Number(process.env.LIMITE_PAR_MINUTE) || 30, maintenant = Date.now() } = {}) {
-  const cle = adresseIP(request);
+// espace : chaque adresse a son propre compteur (le carnet, très appelé, ne consomme pas
+// le crédit de l'IA ; tous les téléphones d'un restaurant partagent souvent la même adresse IP)
+export function limiterDebit(request, { max = Number(process.env.LIMITE_PAR_MINUTE) || 30, maintenant = Date.now(), espace = "" } = {}) {
+  const cle = espace + adresseIP(request);
   const recents = (appels.get(cle) || []).filter((t) => maintenant - t < FENETRE);
   if (recents.length >= max) {
     appels.set(cle, recents);

@@ -1,0 +1,186 @@
+# La page de connexion (comptes Supabase)
+
+`login.html` : e-mail et mot de passe. Après la connexion, le **rôle** de la personne, lu dans la
+table `profils`, choisit la page :
+
+| Rôle | Page |
+|---|---|
+| `admin` | `admin.html` (espace responsable) |
+| `serveur`, `barman`, `cuisine` | `index.html` (la caisse) |
+
+Avant le formulaire, une courte présentation animée : la salle en 3D, les serveurs qui se
+déplacent quand on fait défiler la page, puis le plateau qui arrive avec le formulaire. Le bouton
+« Se connecter » en haut y mène tout de suite. Lors des visites suivantes, la page s'ouvre
+directement sur le plateau. Si une personne est déjà connectée, la page l'envoie directement sur sa
+page.
+
+## Mettre en place (une seule fois, environ 10 minutes)
+
+Il faut d'abord le projet Supabase et `supabase/schema.sql`, comme expliqué dans
+[CARNET.md](CARNET.md), étapes 1 et 2. **Si le script a été lancé avant la 0.9.0, il faut le
+relancer** : il ajoute la table `profils` et n'efface rien.
+
+1. **Fermer les inscriptions libres.** Dans Supabase, aller dans Authentication → Sign In /
+   Providers et décocher « Allow new users to sign up ». Seul le responsable crée les comptes.
+   Sinon, n'importe qui pourrait se créer un compte avec la clé publique. Ce compte n'aurait aucun
+   rôle, donc aucun accès, mais il vaut mieux fermer cette possibilité.
+2. **Adresses de retour des e-mails.** Dans Authentication → URL Configuration :
+   - Site URL : `https://<votre-site>.vercel.app/login.html` ;
+   - Redirect URLs : ajouter `https://<votre-site>.vercel.app/login.html`, et
+     `http://localhost:3000/login.html` pour tester sur le PC.
+
+   Les liens « mot de passe oublié » et les invitations ramènent alors sur la page de connexion.
+3. **Mot de passe.** Dans Authentication → Sign In / Providers → Email, mettre « Minimum password
+   length » à **8** au moins. La page demande déjà 8 caractères, mais la règle compte surtout chez
+   Supabase.
+4. **E-mails.** L'envoi d'e-mails intégré à Supabase sert seulement aux essais : il envoie très
+   peu d'e-mails par heure, et seulement aux membres de l'équipe du projet Supabase. Pour que
+   l'équipe du restaurant reçoive « Mot de passe oublié » et les invitations :
+   - brancher un service d'envoi d'e-mails dans Authentication → Emails → SMTP Settings, de
+     préférence hébergé en Europe ;
+   - traduire les e-mails en français dans Authentication → Emails → Templates (« Reset Password »
+     et « Invite user »).
+5. **Vercel** → Settings → Environment Variables :
+
+   | Variable | Valeur |
+   |---|---|
+   | `SUPABASE_URL` | `https://xxxx.supabase.co` (déjà là si le carnet est branché) |
+   | `SUPABASE_ANON_KEY` | la clé **publique** : `sb_publishable_…` (ou l'ancienne clé `anon`) |
+
+   Si `SUPABASE_PUBLISHABLE_KEY` existe déjà pour le carnet, elle suffit : inutile de la mettre deux
+   fois. Ne mettez **jamais** la clé secrète à la place. Elle serait refusée de toute façon et la
+   page dirait « pas encore configurée ».
+6. Redéployer. La page est à l'adresse `https://<votre-site>.vercel.app/login.html`.
+
+## Créer les comptes de l'équipe
+
+1. Aller dans Authentication → Users → Add user, et choisir l'une de ces deux manières :
+   - **Create new user** : saisir l'e-mail et un mot de passe provisoire, et cocher « Auto Confirm
+     User ». Donner le mot de passe à la personne de vive voix.
+   - **Send invitation** : la personne reçoit un e-mail. Le lien ouvre la page de connexion, où
+     elle choisit elle-même son mot de passe. Cette manière demande le service d'envoi de l'étape 4.
+2. Lui donner un prénom et un rôle. Dans SQL Editor :
+
+   ```sql
+   insert into profils (id, prenom, role)
+   select id, 'Léa', 'serveur' from auth.users where email = 'lea@restaurant.fr';
+   ```
+
+   Les rôles possibles sont `admin`, `serveur`, `barman` et `cuisine`. Tout autre rôle est refusé
+   par la base.
+3. Pour changer un rôle :
+   `update profils set role = 'barman' where id = (select id from auth.users where email = 'lea@restaurant.fr');`
+4. Quand une personne quitte le restaurant, supprimer son compte dans Authentication → Users. Son
+   profil est effacé automatiquement.
+
+Personne ne peut modifier son propre rôle depuis le navigateur : la table `profils` est en lecture
+seule pour les comptes, et chacun ne lit que sa propre ligne.
+
+## Ce que voit la personne
+
+| Situation | Message |
+|---|---|
+| E-mail ou mot de passe faux | « E-mail ou mot de passe incorrect » (le champ mot de passe est vidé) |
+| Pas de réseau | « Pas de connexion Internet » |
+| Réseau qui ne répond pas en 10 s | « Le réseau est trop lent. Réessayez. » |
+| Trop d'essais (limite de Supabase) | « Trop d'essais. Attendez quelques minutes puis réessayez. » |
+| Compte sans ligne dans `profils` | « Ce compte n'a pas encore de rôle. Demandez à votre responsable de l'ajouter. » |
+| E-mail pas encore confirmé | « Adresse e-mail pas encore confirmée : ouvrez le lien reçu par e-mail. » |
+| Lien e-mail expiré ou déjà utilisé | « Ce lien a expiré ou a déjà servi. Redemandez « Mot de passe oublié ». » |
+| Variables absentes dans Vercel | « La connexion n'est pas encore configurée… » (bouton bloqué) |
+
+**Mot de passe oublié**
+1. La personne tape son e-mail, puis appuie sur « Mot de passe oublié ? ».
+2. La réponse est la même, que l'adresse ait un compte ou non : on ne révèle pas qui a un compte.
+3. Elle ouvre le lien reçu. La page affiche « Nouveau mot de passe » : 8 caractères au moins, à
+   taper deux fois.
+4. Elle entre ensuite directement sur sa page.
+
+Le bouton est bloqué une minute après chaque envoi.
+
+**Téléphone partagé** : ouvrir `login.html?sortie` déconnecte le compte en cours, et le suivant
+peut se connecter. L'espace admin a un bouton « Se déconnecter ».
+
+**Réglage « Réduire les animations »** de l'iPhone : la présentation reste immobile et le plateau
+est déjà posé.
+
+## Comment ça marche
+
+| Fichier | Rôle |
+|---|---|
+| `login.html`, `login.css`, `login.js` | La page : présentation animée, formulaires, redirection |
+| `auth.js` | Appels à Supabase Auth avec `fetch`, sans bibliothèque ; session ; messages d'erreur en français |
+| `admin.html`, `admin.js` | Espace responsable : pour l'instant l'accueil, l'accès à la caisse et la déconnexion |
+| `api/config.js` | Donne à la page l'adresse Supabase et la clé publique (`/api/config`) |
+| `supabase/schema.sql` | Table `profils` et sa règle RLS |
+
+1. La page demande `/api/config`, qui renvoie l'adresse et la clé publique, jamais la clé secrète.
+2. Elle envoie l'e-mail et le mot de passe à Supabase Auth (`/auth/v1/token`), qui répond avec une
+   **session** : des jetons signés, valables environ une heure et renouvelés automatiquement.
+3. Avec cette session, elle lit `profils` (`/rest/v1/profils`). La règle RLS ne renvoie que la
+   ligne de la personne.
+4. Elle ouvre la page du rôle avec `location.replace`, si bien que le bouton « retour » ne ramène
+   pas à la connexion.
+
+Ce qui est gardé sur l'appareil (localStorage) :
+- `salle.connexion` : les jetons de la session, l'identifiant et l'heure d'expiration. **Jamais
+  le mot de passe.**
+- `salle.intro-vue` : la présentation a déjà été vue.
+
+**Modifier la présentation**
+- Les textes sont dans `login.html`, dans les éléments `<li class="etape">`.
+- Dans `login.css` :
+  - la position de chaque serveur à chaque étape est réglée par
+    `.scene[data-etape="N"] .serveur.a { left; top }`, en pourcentage du sol ;
+  - l'angle de la caméra est réglé par `.scene[data-etape="N"] .salle3d`.
+- L'étape qui suit la dernière légende est celle du plateau (aujourd'hui l'étape 5). Si vous
+  ajoutez une légende, décalez d'un cran les règles de l'étape du plateau.
+- Le script ne pose aucun style. Il change seulement l'attribut `data-etape` et des classes,
+  parce que la CSP interdit les styles en ligne.
+
+## Sécurité (résumé)
+
+Le détail est dans [SECURITE.md](SECURITE.md), section « Page de connexion ».
+- Le navigateur ne connaît que la clé publique. `/api/config` refuse une clé secrète, même mise
+  dans la mauvaise variable.
+- `profils` : chacun lit sa propre ligne, et personne n'écrit depuis le navigateur. C'est vérifié
+  dans `tests/sql.mjs`.
+- Le mot de passe n'est jamais gardé :
+  - le champ est vidé après la connexion ;
+  - le formulaire est en `POST`, avec un bouton bloqué tant que le script n'est pas prêt : le mot
+    de passe ne peut pas se retrouver dans l'adresse ;
+  - la session ouverte par un lien e-mail n'est gardée qu'après le choix du nouveau mot de passe.
+- Les jetons d'un lien e-mail sont effacés de l'adresse dès l'ouverture de la page.
+- Redirections vers une liste fixe de pages : aucune adresse venue de l'extérieur n'est suivie.
+- Tous les textes sont affichés avec `textContent` : aucun HTML n'est interprété.
+
+## Limites (prochaines étapes)
+
+1. **La caisse (`index.html`) ne demande pas encore cette connexion.** Elle garde ses propres
+   comptes et codes PIN sur l'appareil, et `/api/carnet` vérifie encore `APP_CODE`. Prochaine
+   étape :
+   - la caisse vérifie la session et utilise le prénom et le rôle du compte ;
+   - `/api/carnet` vérifie le jeton de la session et le rôle (côté serveur) à la place d'`APP_CODE`.
+2. **`admin.html` ne protège que l'affichage.** Rien de confidentiel n'y est encore. Les futures
+   données réservées aux responsables devront être protégées soit par une règle RLS (rôle `admin`
+   lu dans `profils`), soit par une fonction serveur qui vérifie le jeton.
+3. **La session est dans le localStorage.** Un script injecté dans la page pourrait la lire, mais
+   la CSP stricte l'empêche. Elle expire et se renouvelle ; on l'annule avec la déconnexion. Sur
+   un téléphone partagé, répondre « Jamais » quand le navigateur propose d'enregistrer le mot de
+   passe.
+4. **`connect-src https://*.supabase.co`** accepte n'importe quel projet Supabase. Pour fermer
+   davantage, remplacer `*` par l'identifiant du projet dans `vercel.json`.
+5. **Force brute** : la limite d'essais est celle de Supabase (Authentication → Rate Limits). Un
+   CAPTCHA (Turnstile) peut s'ajouter plus tard, ce qui demande d'ouvrir la CSP à Cloudflare.
+
+## Dépannage
+
+| Problème | Solution |
+|---|---|
+| « La connexion n'est pas encore configurée » | Ajouter `SUPABASE_URL` et `SUPABASE_ANON_KEY` dans Vercel (clé **publique**), puis redéployer |
+| « Ce compte n'a pas encore de rôle » | Ajouter sa ligne dans `profils` (SQL plus haut) |
+| « La table « profils » n'existe pas encore » | Relancer `supabase/schema.sql` dans SQL Editor |
+| L'e-mail « mot de passe oublié » n'arrive pas | Brancher le service d'envoi (étape 4) ; regarder les courriers indésirables |
+| Le lien ouvre la caisse au lieu de « Nouveau mot de passe » | Site URL et Redirect URLs doivent finir par `/login.html` (étape 2) |
+| Toujours renvoyé sur la même page | Une session est ouverte : `login.html?sortie` pour changer de compte |
+| Tester sur le PC | `npx vercel dev`, puis `http://localhost:3000/login.html` (`npm run dev` ne sert pas `/api/config`) |

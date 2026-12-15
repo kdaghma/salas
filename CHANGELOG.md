@@ -3,6 +3,108 @@
 Chaque modification ajoute une entrée **en haut** de ce fichier, avec ce qui change pour la
 personne qui utilise l'appli, puis les fichiers touchés.
 
+## 0.9.0 · 15/12/2026 · Page de connexion par compte
+
+**Se connecter avec son e-mail** (voir [docs/CONNEXION.md](docs/CONNEXION.md))
+- Nouvelle page `login.html` : e-mail et mot de passe, gros champs et gros bouton pour une main,
+  thème sombre de la caisse. Le compte est vérifié par Supabase.
+- Après la connexion, le **rôle** décide de la page : `admin` vers l’espace responsable
+  (`admin.html`), `serveur`, `barman` et `cuisine` vers la caisse. Une personne déjà connectée
+  est envoyée directement sur sa page.
+- **Mot de passe oublié** : un lien arrive par e-mail ; il ouvre « Nouveau mot de passe », puis la
+  personne entre directement. La réponse ne dit jamais si l’adresse a un compte.
+- Messages clairs : « E-mail ou mot de passe incorrect », « Pas de connexion Internet », « Trop
+  d’essais… », « Ce compte n’a pas encore de rôle… », lien expiré.
+- **Présentation animée** à la première visite : la salle en 3D ; au fil du défilement, la caméra
+  tourne et les serveurs marchent de table en table (la commande à la voix, les bons au bar et en
+  cuisine, « 12, prête » entendu par le seul serveur de la table, l’addition réglée). À la fin, un
+  plateau arrive avec le formulaire. Le bouton « Se connecter » y mène tout de suite ; aux visites
+  suivantes, la page s’ouvre sur le plateau. Le réglage « Réduire les animations » est respecté.
+- **Téléphone partagé** : `login.html?sortie` déconnecte pour laisser la place au compte suivant.
+- Espace responsable (`admin.html`) : accueil, accès à la caisse, déconnexion. Le reste arrive
+  ensuite.
+- La caisse garde pour l’instant ses comptes et codes PIN : elle ne demande pas encore cette
+  connexion (prochaine étape).
+
+**À faire dans Supabase et Vercel** : relancer `supabase/schema.sql` (nouvelle table `profils`),
+fermer les inscriptions libres, régler les adresses de retour et l’envoi des e-mails, créer les
+comptes, ajouter `SUPABASE_ANON_KEY` (clé publique) dans Vercel. Pas à pas dans
+[docs/CONNEXION.md](docs/CONNEXION.md).
+
+**Sécurité**
+- Le navigateur ne reçoit que la clé publique (`/api/config`). Une clé secrète mise par erreur
+  dans la variable publique est refusée.
+- Table `profils` protégée par la RLS : chacun lit sa propre ligne, personne ne peut changer son
+  rôle ni créer de profil depuis le navigateur (testé).
+- Le mot de passe n’est jamais gardé : seule la session (jetons Supabase) l’est. Les jetons d’un
+  lien e-mail sont effacés de l’adresse dès l’ouverture. Redirections vers une liste fixe de
+  pages seulement.
+- CSP : `connect-src` autorise aussi `https://*.supabase.co`, pour la connexion.
+
+**Tests** : 5 nouveaux tests (rôles, messages, session piégée, mot de passe jamais gardé,
+`/api/config` attaqué) et 3 tests SQL (lecture de sa seule ligne, prise du rôle admin, compte
+supprimé). Scénario complet vérifié dans Chrome sous la CSP de production.
+
+**Fichiers** : nouveaux `login.html`, `login.css`, `login.js`, `auth.js`, `admin.html`, `admin.js`,
+`api/config.js`, `docs/CONNEXION.md` ; modifiés `api/_carnet.js` (`configPublique`),
+`supabase/schema.sql` (`profils`), `vite.config.js` (trois pages), `vercel.json` (CSP),
+`tests/test.mjs`, `tests/sql.mjs`, `package.json` (0.9.0), `README.md`, `CLAUDE.md`,
+`docs/ARCHITECTURE.md`, `docs/CARNET.md`, `docs/INTERFACE.md`, `docs/MAINTENANCE.md`,
+`docs/SECURITE.md`.
+
+## 0.8.0 · 15/12/2026 · Carnet commun entre téléphones, interface en React
+
+**Plusieurs téléphones, un seul service** (voir [docs/CARNET.md](docs/CARNET.md))
+- **Carnet commun** (Supabase, région Paris) : tous les téléphones voient les mêmes tables, bons,
+  ruptures et encaissements. Une commande envoyée en salle apparaît en cuisine en temps réel.
+- **Le serveur fait foi** : chaque action est réappliquée par le serveur Vercel avec les vraies
+  règles (`logique.js`) avant d'être écrite. Les téléphones n'ont aucun accès direct à la base.
+- **Mode hors ligne** : sans réseau, les boutons et la voix tapée continuent de marcher ; les
+  actions attendent puis partent dans l'ordre au retour du réseau. Si le serveur décide autrement
+  (produit épuisé entre-temps), l'oreillette dit « Correction : … ».
+- **Message au bon serveur** : chaque table retient la personne qui l'a ouverte. « 12, prête en
+  cuisine » n'est dit qu'à elle. Les ruptures et les nouveaux bons vont aux postes qui les
+  écoutent ; les confirmations restent sur le téléphone qui a agi.
+- **Priorité 4** : information affichée à l'écran, jamais dite dans l'oreillette.
+- Pastille sous le titre : verte « Service partagé », grise « Sur cet appareil » (carnet pas
+  branché), ambre « Hors ligne · N en attente ».
+- Salle : le nom du serveur de chaque table est affiché.
+- « Nouveau service » ferme le service dans le carnet (gardé 90 jours pour le débrief) et en ouvre
+  un vide sur tous les téléphones.
+- Sans les variables Supabase dans Vercel, l'appli fonctionne exactement comme en 0.7.0.
+
+**Interface refaite en React** (même apparence)
+- L'écran est maintenant construit avec **React 19**, compilé par **Vite** (Vercel compile tout
+  seul à chaque mise en ligne). `app.js` est remplacé par les composants de `src/`.
+- Pour travailler sur le PC : `npm install`, puis `npm test` (tests) et `npx vercel dev` (appli +
+  fonctions serveur).
+
+**Sécurité**
+- Base Supabase fermée à tout accès public (RLS sans règle, droits retirés aux clés publiques,
+  fonctions réservées au serveur). La clé secrète ne quitte jamais Vercel ; une clé secrète mise
+  par erreur dans la variable publique n'est jamais envoyée.
+- Chaque opération reçue par le serveur est revérifiée (types, longueurs, quantités, carte de
+  1 000 produits au plus) ; corps limité à 300 Ko ; limite de débit propre au carnet (600 appels
+  par minute et par adresse), qui ne consomme pas celle de l'IA.
+- Anti-doublon et écritures concurrentes sans perte (version + nouvel essai).
+- Le canal temps réel ne transporte qu'un numéro de version, jamais de données.
+- Effacement automatique : messages après 7 jours, services fermés après 90 jours.
+- Dépendances : `react`, `react-dom` (affichage), `vite` et `@vitejs/plugin-react` (compilation),
+  `@electric-sql/pglite` (tests SQL), versions figées par `package-lock.json`, 0 vulnérabilité connue.
+
+**Tests** : 43 tests (9 nouveaux) + 13 tests SQL sur une vraie base PostgreSQL (PGlite), dont un
+scénario complet à deux téléphones. Vérifié aussi dans Chrome, sous la CSP de production : deux
+téléphones, coupure réseau, mode sans carnet, aucune violation CSP.
+
+- Fichiers : `supabase/schema.sql` (nouveau), `api/carnet.js`, `api/_carnet.js` (nouveaux),
+  `api/_commun.js`, `logique.js`, `synchro.js` (nouveau), `src/` (nouveau : `main.jsx`, `App.jsx`,
+  `magasin.js`, `service.js`, `interface.js`, `pin.js`, `tempsReel.js`, `outils.js`,
+  `composants/*.jsx`), `index.html`, `styles.css`, `app.js` (supprimé), `carte-exemple.csv` →
+  `public/carte-exemple.csv`, `vite.config.js`, `package.json`, `package-lock.json`, `.gitignore`,
+  `vercel.json`, `.vercelignore`, `tests/test.mjs`, `tests/sql.mjs` (nouveau), `docs/CARNET.md`
+  (nouveau), `docs/ARCHITECTURE.md`, `docs/SECURITE.md`, `docs/MAINTENANCE.md`,
+  `docs/INTERFACE.md`, `docs/ACTIONS.md`, `README.md`, `CLAUDE.md`.
+
 ## 0.7.0 · 09/12/2026 · Nouvelle interface, pensée pour le téléphone
 
 - Barre du haut : titre avec « Service du jour » (point vert), onglets en **pilule**, bouton

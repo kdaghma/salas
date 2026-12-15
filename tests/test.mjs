@@ -7,7 +7,7 @@ import { nettoyer, POST as comprendre } from "../api/comprendre.js";
 let ok = 0;
 const test = async (nom, fn) => { await fn(); ok++; console.log("✓", nom); };
 
-const csv = readFileSync(new URL("../carte-exemple.csv", import.meta.url), "utf8");
+const csv = readFileSync(new URL("../public/carte-exemple.csv", import.meta.url), "utf8");
 const { produits, erreurs } = parserCSV(csv);
 
 await test("la carte d'exemple se charge sans erreur", () => {
@@ -451,6 +451,307 @@ await test("bouton − : retire un seul exemplaire, jamais un article déjà env
   assert.equal(r.etat.tables["6"].envoyees[0].quantite, 2, "les articles envoyés ne bougent pas");
   // Le champ « unite » ne peut pas venir de l'IA : nettoyer() ne le garde pas
   assert.equal(nettoyer([{ type: "annuler", table: "6", produit_id: "BAR-003", unite: true }])[0].unite, undefined);
+});
+
+// ---------- 0.8.0 : carnet commun ----------
+const { appliquerOperation, produitsPropres } = await import("../logique.js");
+const { operationPropre, configCarnet, traiterCarnet } = await import("../api/_carnet.js");
+const { POST: carnetPOST } = await import("../api/carnet.js");
+const sync = await import("../synchro.js");
+
+await test("la table retient son serveur ; « prête » ne va qu'à lui", () => {
+  let e = etatInitial(produits);
+  e = appliquerActions(e, [{ type: "ouvrir_table", table: "3" }, { type: "commande", table: "3", lignes: [{ produit_id: "PLT-014" }] }, { type: "envoyer", table: "3" }], undefined, "Léa").etat;
+  assert.equal(e.tables["3"].serveur, "Léa");
+  const r = marquerPret(e, e.tickets[0].id, undefined, "Marc");
+  assert.equal(r.messages[0].pour, "Léa");
+  // Table sans serveur connu (ancienne version) : message pour tout le monde
+  delete e.tables["3"].serveur;
+  assert.equal(marquerPret(e, e.tickets[0].id).messages[0].pour, undefined);
+});
+
+await test("appliquerOperation : un seul point d'entrée pour le téléphone et le serveur", () => {
+  let e = etatInitial(produits);
+  e = appliquerOperation(e, { type: "actions", actions: [{ type: "ouvrir_table", table: "5" }, { type: "commande", table: "5", lignes: [{ produit_id: "BAR-003" }] }, { type: "envoyer", table: "5" }] }).etat;
+  e = appliquerOperation(e, { type: "pret", ticket: e.tickets[0].id }).etat;
+  assert.equal(e.tickets[0].statut, "pret");
+  e = appliquerOperation(e, { type: "encaisser", table: "5", mode: "carte" }).etat;
+  assert.equal(e.encaissements.length, 1);
+  assert.equal(e.tables["5"], undefined);
+  const inconnue = appliquerOperation(e, { type: "__proto__" });
+  assert.equal(inconnue.etat, e);
+  assert.match(inconnue.messages[0].texte, /inconnue/);
+  assert.match(appliquerOperation(e, { type: "carte", produits: "rien" }).messages[0].texte, /Carte vide/);
+});
+
+await test("attaque : carte piégée envoyée au serveur (types, tailles, doublons, caractères de contrôle)", () => {
+  const p = produitsPropres([
+    { id: "A", nom: "Café\u0000\n<script>", prix: 2.5, destination: "bar", allergenes: ["Lait", 3], formats: ["tasse"] },
+    { id: "A", nom: "Doublon" },
+    { id: "B", nom: "x".repeat(500), prix: -4, destination: "toit", allergenes: "gluten", categorie: { toString: () => "piège" } },
+    { id: "C", nom: "Prix géant", prix: 1e9 },
+    { id: "D", nom: "Pas un nombre", prix: "12" },
+    null, 42, { nom: "Sans id" },
+  ]);
+  assert.deepEqual(p.map((x) => x.id), ["A", "B", "C", "D"]);
+  assert.equal(p[0].nom, "Café <script>");  // texte gardé tel quel : React l'échappe à l'affichage
+  assert.deepEqual(p[0].allergenes, ["lait", "3"]);
+  assert.equal(p[1].nom.length, 80);
+  assert.equal(p[1].prix, null);
+  assert.equal(p[1].destination, "cuisine");
+  assert.deepEqual(p[1].allergenes, []);
+  assert.equal(p[2].prix, null);
+  assert.equal(p[3].prix, null);
+  assert.equal(produitsPropres(Array.from({ length: 5000 }, (_, i) => ({ id: "P" + i, nom: "p" }))).length, 1000);
+});
+
+await test("attaque : opération piégée refusée par le serveur", () => {
+  assert.equal(operationPropre(null), null);
+  assert.equal(operationPropre({ type: "constructor" }), null);
+  assert.equal(operationPropre({ type: "pret", ticket: "T1; drop" }), null);
+  assert.equal(operationPropre({ type: "encaisser", table: "__proto__", mode: "carte" }), null);
+  assert.equal(operationPropre({ type: "encaisser", table: "4", mode: "constructor" }), null);
+  assert.equal(operationPropre({ type: "fermer", table: "x".repeat(50) }), null);
+  assert.equal(operationPropre({ type: "actions", actions: [{ type: "supprimer_tout" }] }), null);
+  const a = operationPropre({ type: "actions", actions: [
+    { type: "annuler", table: "4", produit_id: "BAR-003", unite: true, silencieux: true },
+    { type: "commande", table: "4", unite: true, lignes: [{ produit_id: "BAR-003", quantite: 500 }] },
+  ] });
+  assert.equal(a.actions[0].unite, true, "le bouton − garde son champ");
+  assert.equal(a.actions[0].silencieux, undefined, "champ interne refusé");
+  assert.equal(a.actions[1].unite, undefined);
+  assert.equal(a.actions[1].lignes[0].quantite, 99);
+  assert.equal(operationPropre({ type: "actions", actions: Array(50).fill({ type: "envoyer", table: "1" }) }).actions.length, 10);
+});
+
+await test("la clé secrète Supabase n'est jamais donnée au téléphone", async () => {
+  assert.equal(configCarnet({}), null);
+  assert.equal(configCarnet({ SUPABASE_URL: "http://pas-https.co", SUPABASE_SECRET_KEY: "s" }), null);
+  const base = { SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_SECRET_KEY: "sb_secret_XYZ" };
+  assert.equal(configCarnet(base).url, "https://abc.supabase.co");
+  assert.equal(configCarnet({ ...base, SUPABASE_PUBLISHABLE_KEY: "sb_secret_XYZ" }).publique, "", "même clé que la secrète");
+  assert.equal(configCarnet({ ...base, SUPABASE_PUBLISHABLE_KEY: "sb_secret_autre" }).publique, "", "clé secrète mise par erreur");
+  const jwt = (role) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ role })).toString("base64url")}.sig`;
+  assert.equal(configCarnet({ ...base, SUPABASE_ANON_KEY: jwt("service_role") }).publique, "", "ancienne clé service_role refusée");
+  assert.equal(configCarnet({ ...base, SUPABASE_ANON_KEY: jwt("anon") }).publique, jwt("anon"));
+  assert.equal(configCarnet({ ...base, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ok" }).publique, "sb_publishable_ok");
+  assert.equal(configCarnet({ ...base, CARNET_RESTAURANT: "../piege" }).restaurant, "principal");
+
+  const config = configCarnet({ ...base, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ok" });
+  const faux = { lire: async () => ({ service: "s", version: 1, etat: {}, carte: [], journal: [], encaissements: [], messages: [], canal: "c" }) };
+  const [statut, rep] = await traiterCarnet({ op: "lire" }, { base: faux, config });
+  assert.equal(statut, 200);
+  assert.ok(!JSON.stringify(rep).includes("sb_secret"), "aucune trace de la clé secrète");
+  assert.deepEqual(rep.temps_reel, { url: "https://abc.supabase.co", cle: "sb_publishable_ok" });
+});
+
+await test("serveur directeur : conflit d'écriture = relecture et recalcul ; demande invalide = 400", async () => {
+  const config = configCarnet({ SUPABASE_URL: "https://abc.supabase.co", SUPABASE_SECRET_KEY: "sb_secret_x" });
+  let version = 0;
+  const ecrits = [];
+  const base = {
+    lire: async () => ({ service: "s1", version, etat: { tables: {}, tickets: [], epuises: [], compteur: 0 }, carte: produits }),
+    appliquer: async (a) => {
+      ecrits.push(a);
+      if (ecrits.length === 1) { version = 1; return { statut: "conflit", version: 1 }; } // quelqu'un est passé avant
+      return { statut: "ok", version: a.version + 1 };
+    },
+  };
+  const corps = { op: "agir", action_id: "abcdef123456", appareil: "tel-1", auteur: "Léa\u0007", operation: { type: "actions", actions: [{ type: "ouvrir_table", table: "9" }] } };
+  const [statut, rep] = await traiterCarnet(corps, { base, config });
+  assert.equal(statut, 200);
+  assert.equal(rep.version, 2);
+  assert.equal(ecrits.length, 2);
+  assert.equal(ecrits[1].version, 1, "recalculé sur la version relue");
+  assert.equal(ecrits[1].etat.tables["9"].serveur, "Léa", "nom nettoyé (caractère de contrôle retiré)");
+  assert.equal(ecrits[1].etat.produits, undefined, "la carte n'est pas recopiée dans l'état du service");
+  assert.equal(ecrits[1].carte, null);
+  for (const mauvais of [{ ...corps, action_id: "court" }, { ...corps, appareil: "a b" }, { ...corps, operation: { type: "x" } }, { op: "supprimer" }, null]) {
+    assert.equal((await traiterCarnet(mauvais, { base, config }))[0], 400);
+  }
+});
+
+await test("attaque : /api/carnet sans code, sans carnet, corps géant, débit séparé de l'IA", async () => {
+  process.env.APP_CODE = "secret-test";
+  const demande = (corps, code = "secret-test", ip = "9.9.9.9") => new Request("https://x/api/carnet", {
+    method: "POST", headers: { "Content-Type": "application/json", "x-code-acces": code, "x-real-ip": ip }, body: corps,
+  });
+  assert.equal((await carnetPOST(demande("{}", "faux"))).status, 401);
+  const env = { ...process.env };
+  delete process.env.SUPABASE_URL;
+  assert.deepEqual(await (await carnetPOST(demande('{"op":"lire"}'))).json(), { actif: false });
+  process.env.SUPABASE_URL = "https://abc.supabase.co";
+  process.env.SUPABASE_SECRET_KEY = "sb_secret_x";
+  assert.equal((await carnetPOST(demande("x".repeat(400 * 1024)))).status, 413);
+  assert.equal((await carnetPOST(demande("pas du json"))).status, 400);
+  // 40 appels au carnet ne consomment pas le crédit de l'IA (30 par minute)
+  commun.viderCompteurs();
+  for (let i = 0; i < 40; i++) await carnetPOST(demande("pas du json", "secret-test", "7.7.7.7"));
+  assert.equal(commun.limiterDebit(new Request("https://x", { headers: { "x-real-ip": "7.7.7.7" } })), null);
+  commun.viderCompteurs();
+  Object.assign(process.env, env);
+  if (!env.SUPABASE_URL) delete process.env.SUPABASE_URL;
+  if (!env.SUPABASE_SECRET_KEY) delete process.env.SUPABASE_SECRET_KEY;
+});
+
+await test("synchro : chaque téléphone n'entend que ce qui le concerne", () => {
+  const messages = [
+    { id: 1, appareil: "moi", categorie: "bon_cuisine", texte: "le mien" },
+    { id: 2, appareil: "autre", categorie: "commande", texte: "confirmation d'un autre serveur" },
+    { id: 3, appareil: "autre", categorie: "pret_cuisine", pour: "Léa", texte: "pour Léa" },
+    { id: 4, appareil: "autre", categorie: "pret_cuisine", pour: "Sam", texte: "pour Sam" },
+    { id: 5, appareil: "autre", categorie: "rupture", texte: "rupture" },
+    { id: 6, appareil: "autre", categorie: "bon_bar", texte: "bon bar" },
+  ];
+  const lea = sync.messagesAEntendre(messages, { appareil: "moi", nom: "Léa", ecoute: (c) => c !== "bon_bar" });
+  assert.deepEqual(lea.map((m) => m.texte), ["pour Léa", "rupture"]);
+});
+
+await test("synchro : première lecture muette, nouveau service, actions en attente rejouées", () => {
+  const rep = (service, messages = []) => ({ service, version: 3, etat: { tables: {}, tickets: [], epuises: [], compteur: 0 }, carte: produits, carte_version: 2, journal: [{ id: 7, entree: { type: "ouverture" } }], encaissements: [], messages });
+  let f = sync.fusionnerLecture(sync.carnetVide(), rep("s1", [{ id: 4, texte: "ancien" }]));
+  assert.deepEqual(f.messages, [], "les anciens messages ne sont pas redits à l'ouverture");
+  assert.equal(f.carnet.dernier.message, 4);
+  f = sync.fusionnerLecture(f.carnet, { ...rep("s1", [{ id: 5, texte: "nouveau" }]), carte: null, journal: [] });
+  assert.equal(f.messages.length, 1);
+  assert.equal(f.carnet.carte.length, 20, "carte gardée quand le serveur ne la renvoie pas");
+  assert.equal(f.carnet.journal.length, 1);
+  const n = sync.fusionnerLecture(f.carnet, rep("s2"));
+  assert.ok(n.nouveauService);
+  assert.equal(n.carnet.journal.length, 1, "journal repris de zéro");
+  const attente = [{ op: { type: "actions", actions: [{ type: "ouvrir_table", table: "21" }] }, auteur: "Léa" }];
+  const e = sync.etatDepuisCarnet(n.carnet, attente);
+  assert.equal(e.tables["21"].serveur, "Léa");
+  assert.equal(e.produits.length, 20);
+  assert.deepEqual(sync.corrections([{ priorite: 2, texte: "Côtes-du-rhône épuisé." }, { priorite: 3, texte: "x" }], ["Table 4 : 1 Côtes-du-rhône."]).map((m) => m.texte), ["Côtes-du-rhône épuisé."]);
+  assert.match(sync.nouvelIdentifiant((k) => new Uint8Array(k).fill(171)), /^(ab){16}$/);
+  assert.deepEqual(sync.carnetValide({ pollue: true }), sync.carnetVide(), "copie locale abîmée");
+});
+
+// ---------- Page de connexion (auth.js, /api/config) ----------
+const auth = await import("../auth.js");
+const { GET: configGET } = await import("../api/config.js");
+const { configPublique } = await import("../api/_carnet.js");
+const UID = "11111111-1111-4111-8111-111111111111";
+const jwt = (charge) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify(charge)).toString("base64url")}.signature`;
+const memoire = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
+
+await test("connexion : rôle → page (liste fixe), messages d'erreur en français", () => {
+  assert.equal(auth.pageDuRole("admin"), "/admin.html");
+  for (const r of ["serveur", "barman", "cuisine"]) assert.equal(auth.pageDuRole(r), "/");
+  for (const r of ["directeur", "constructor", "__proto__", "", null, undefined, { role: "admin" }]) assert.equal(auth.pageDuRole(r), null);
+  assert.equal(auth.traduireErreur(400, { error_code: "invalid_credentials" }), "E-mail ou mot de passe incorrect");
+  assert.equal(auth.traduireErreur(400, { error: "invalid_grant" }), "E-mail ou mot de passe incorrect");
+  assert.match(auth.traduireErreur(429, {}), /Trop d'essais/);
+  assert.match(auth.traduireErreur(400, { error_code: "over_email_send_rate_limit" }), /Trop d'essais/);
+  assert.match(auth.traduireErreur(503, null), /ne répond pas/);
+  assert.match(auth.traduireErreur(404, { code: "PGRST205" }), /profils/);
+});
+
+await test("attaque : session piégée dans le stockage ou dans un lien (jetons, identifiant, champs en trop)", () => {
+  const bonne = { access_token: jwt({ sub: UID }), refresh_token: "abcdefghij", expires_in: 3600, user: { id: UID }, password: "secret" };
+  const s = auth.sessionDepuis(bonne, 1_000_000_000_000);
+  assert.deepEqual(Object.keys(s).sort(), ["access_token", "expires_at", "refresh_token", "utilisateur"], "rien d'autre n'est gardé");
+  assert.equal(s.expires_at, 1_000_000_000 + 3600);
+  assert.equal(auth.sessionDepuis({ ...bonne, user: { id: "x' or 1=1" } }), null, "identifiant qui n'est pas un UUID");
+  assert.equal(auth.sessionDepuis({ ...bonne, access_token: "<script>alert(1)</script>" }), null);
+  assert.equal(auth.sessionDepuis({ ...bonne, expires_in: "jamais" }), null);
+  assert.equal(auth.sessionDepuis("n'importe quoi"), null);
+  const st = memoire();
+  st.setItem("salle.connexion", "{pas du json");
+  assert.equal(auth.sessionGardee(st), null, "stockage abîmé");
+  st.setItem("salle.connexion", JSON.stringify({ __proto__: { admin: true }, access_token: 1 }));
+  assert.equal(auth.sessionGardee(st), null);
+  // Lien e-mail : jetons lus dans #…, identifiant tiré du jeton
+  const r = auth.lireRetour(`#access_token=${jwt({ sub: UID })}&refresh_token=abcdefghij&expires_in=3600&type=recovery`);
+  assert.equal(r.type, "recovery");
+  assert.equal(r.session.utilisateur, UID);
+  assert.match(auth.lireRetour("#error=access_denied&error_code=otp_expired").erreur, /expiré/);
+  assert.match(auth.lireRetour(`#access_token=${jwt({ sub: "pas-un-uuid" })}&refresh_token=abcdefghij&expires_in=3600`).erreur, /pas valable/);
+  assert.equal(auth.lireRetour(""), null);
+});
+
+await test("connexion : seule la session est gardée (jamais le mot de passe), seule la clé publique est envoyée", async () => {
+  const appels = [];
+  const st = memoire();
+  const reponses = {
+    "/auth/v1/token?grant_type=password": [200, { access_token: jwt({ sub: UID }), refresh_token: "abcdefghij", expires_in: 3600, user: { id: UID } }],
+    [`/rest/v1/profils?select=prenom,role,restaurant_id&id=eq.${UID}`]: [200, [{ prenom: "Léa", role: "serveur", restaurant_id: "principal" }]],
+    "/auth/v1/logout": [204, null],
+  };
+  const fetcher = async (url, o) => {
+    const chemin = url.replace("https://abc.supabase.co", "");
+    appels.push({ chemin, o });
+    const [statut, corps] = reponses[chemin] || [404, {}];
+    return new Response(corps === null ? null : JSON.stringify(corps), { status: statut });
+  };
+  const a = auth.creerAuth({ url: "https://abc.supabase.co", cle: "sb_publishable_x", fetcher, stockage: st });
+  const s = await a.seConnecter("lea@resto.fr", "mot-de-passe-123");
+  assert.ok(![...st.m.values()].join().includes("mot-de-passe-123"), "aucun mot de passe dans le stockage");
+  assert.equal(a.lire().utilisateur, UID);
+  assert.ok(appels.every((x) => x.o.headers.apikey === "sb_publishable_x" && x.o.credentials === "omit"));
+  const p = await a.profil(s);
+  assert.deepEqual(p, { prenom: "Léa", role: "serveur", restaurant: "principal" });
+  assert.equal(appels[1].o.headers.Authorization, `Bearer ${s.access_token}`);
+  await a.seDeconnecter();
+  assert.equal(a.lire(), null);
+  assert.equal(appels.at(-1).chemin, "/auth/v1/logout");
+  // Mauvais mot de passe, réseau coupé
+  const refus = auth.creerAuth({ url: "https://abc.supabase.co", cle: "k", stockage: memoire(), fetcher: async () => new Response(JSON.stringify({ error_code: "invalid_credentials" }), { status: 400 }) });
+  await assert.rejects(refus.seConnecter("a@b.fr", "x"), { message: "E-mail ou mot de passe incorrect", code: "invalid_credentials" });
+  const coupe = auth.creerAuth({ url: "https://abc.supabase.co", cle: "k", stockage: memoire(), fetcher: async () => { throw new TypeError("Failed to fetch"); } });
+  await assert.rejects(coupe.seConnecter("a@b.fr", "x"), { message: "Pas de connexion Internet", code: "reseau" });
+});
+
+await test("connexion : session presque expirée renouvelée ; refusée par Supabase = oubliée ; hors ligne = gardée", async () => {
+  const maintenant = () => 2_000_000_000_000;
+  const vieille = { access_token: jwt({ sub: UID }), refresh_token: "abcdefghij", expires_at: 2_000_000_000 + 30, utilisateur: UID };
+  const st = memoire();
+  st.setItem("salle.connexion", JSON.stringify(vieille));
+  let corpsRecu = null;
+  const neuve = auth.creerAuth({ url: "https://abc.supabase.co", cle: "k", stockage: st, maintenant, fetcher: async (url, o) => {
+    corpsRecu = JSON.parse(o.body);
+    assert.match(url, /grant_type=refresh_token$/);
+    return new Response(JSON.stringify({ access_token: jwt({ sub: UID, n: 2 }), refresh_token: "klmnopqrst", expires_in: 3600, user: { id: UID } }));
+  } });
+  const s = await neuve.sessionValide();
+  assert.equal(corpsRecu.refresh_token, "abcdefghij");
+  assert.equal(s.refresh_token, "klmnopqrst");
+  st.setItem("salle.connexion", JSON.stringify(vieille));
+  const horsLigne = auth.creerAuth({ url: "https://abc.supabase.co", cle: "k", stockage: st, maintenant, fetcher: async () => { throw new TypeError("x"); } });
+  await assert.rejects(horsLigne.sessionValide(), { code: "reseau" });
+  assert.ok(st.getItem("salle.connexion"), "hors ligne : la session n'est pas perdue");
+  const refusee = auth.creerAuth({ url: "https://abc.supabase.co", cle: "k", stockage: st, maintenant, fetcher: async () => new Response(JSON.stringify({ error_code: "refresh_token_not_found" }), { status: 400 }) });
+  await assert.rejects(refusee.sessionValide());
+  assert.equal(st.getItem("salle.connexion"), null, "session refusée : effacée");
+});
+
+await test("attaque : /api/config ne donne jamais une clé secrète, même collée au mauvais endroit", async () => {
+  const demande = (ip = "7.7.7.7") => new Request("https://x/api/config", { headers: { "x-real-ip": ip } });
+  assert.equal(configPublique({}), null);
+  assert.deepEqual(configPublique({ SUPABASE_URL: "https://abc.supabase.co/", SUPABASE_ANON_KEY: "sb_publishable_ok" }), { url: "https://abc.supabase.co", cle: "sb_publishable_ok" });
+  assert.equal(configPublique({ SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: "sb_secret_oups" }), null, "clé secrète collée par erreur");
+  assert.equal(configPublique({ SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: "meme", SUPABASE_SECRET_KEY: "meme" }), null);
+  assert.equal(configPublique({ SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: jwt({ role: "service_role" }) }), null, "JWT service_role");
+  assert.ok(configPublique({ SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: jwt({ role: "anon" }) }));
+  assert.equal(configPublique({ SUPABASE_URL: "http://abc.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_ok" }), null, "http refusé");
+  assert.equal(configPublique({ SUPABASE_URL: "https://abc.supabase.co\"><script>", SUPABASE_ANON_KEY: "sb_publishable_ok" }), null);
+  const env = { ...process.env };
+  Object.assign(process.env, { SUPABASE_URL: "https://abc.supabase.co", SUPABASE_ANON_KEY: "sb_publishable_ok", SUPABASE_SECRET_KEY: "sb_secret_cache" });
+  const rep = configGET(demande());
+  const texte = await rep.text();
+  assert.ok(!texte.includes("sb_secret"), "la clé secrète n'est jamais dans la réponse");
+  assert.deepEqual(JSON.parse(texte), { actif: true, url: "https://abc.supabase.co", cle: "sb_publishable_ok" });
+  assert.equal(rep.headers.get("cache-control"), "no-store");
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.SUPABASE_PUBLISHABLE_KEY;
+  assert.deepEqual(await configGET(demande()).json(), { actif: false });
+  process.env.LIMITE_CONFIG_PAR_MINUTE = "3";
+  const statuts = [];
+  for (let i = 0; i < 5; i++) statuts.push(configGET(demande("6.6.6.6")).status);
+  assert.deepEqual(statuts, [200, 200, 200, 429, 429], "limite de débit propre à /api/config");
+  for (const k of ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SECRET_KEY", "LIMITE_CONFIG_PAR_MINUTE"]) delete process.env[k];
+  Object.assign(process.env, env);
 });
 
 console.log(`\n${ok} tests réussis`);

@@ -17,7 +17,7 @@ la personne connectée n'a pas le droit nécessaire, l'action est retirée et l'
 | `envoyer` | `envoyer` (+ `confirmer_allergie` si `confirmer`) | `table`, `confirmer` | « envoie la 52 », « envoie quand même » | Crée un bon bar et/ou cuisine. Refusé s'il reste un format à préciser ou une allergie non confirmée |
 | `annuler` | `annuler` | `table`, `produit_id`, `nom` (+ `unite` depuis l'écran) | « annule le tartare de la 21 » | Retire **une** ligne de ce produit : d'abord parmi celles à envoyer, sinon parmi les envoyées (et alors du bon). Avec `unite: true` (bouton « − » de l'écran, jamais l'IA) : retire **un seul exemplaire**, et seulement parmi les articles pas encore envoyés |
 | `annuler_tout` | `annuler_tout` | `table` | « on annule tout pour la 21 », « vide la 21 » | Vide **toute** la commande (à envoyer et envoyée) et retire tous les bons de la table. La table reste ouverte, avec ses couverts et ses allergies |
-| `remplacer` | `commander` **et** `annuler` | `table`, `produit_id`, `nom` (l'ancien produit), `lignes[]` (le nouveau) | « non, pas un mojito, un spritz », « remplace le mojito de la 12 par un spritz » | Transformée en `annuler` (la ligne de l'ancien produit **la plus récente**) puis `commande`. Sans numéro de table, `app.js` utilise la table affichée |
+| `remplacer` | `commander` **et** `annuler` | `table`, `produit_id`, `nom` (l'ancien produit), `lignes[]` (le nouveau) | « non, pas un mojito, un spritz », « remplace le mojito de la 12 par un spritz » | Transformée en `annuler` (la ligne de l'ancien produit **la plus récente**) puis `commande`. Sans numéro de table, `src/service.js` utilise la table affichée |
 | `rupture` | `ruptures` | `produit_id`, `nom` | « plus de côtes-du-rhône » | Marque le produit épuisé |
 | `reappro` | `ruptures` | `produit_id`, `nom` | « côtes-du-rhône réapprovisionné » | Remet le produit en vente |
 | `allergie` | `commander` | `table`, `allergenes[]` | « table 8, sans gluten » | Ajoute l'allergie et vérifie les plats déjà commandés |
@@ -43,7 +43,8 @@ L'envoi annonce aussi « Nouveau bon bar, table 52 : 2 Mojito. » (catégorie `b
 1. **Allergie** : `envoyer` refuse tant qu'une ligne a une `alerte` sans `confirme`. Seul
    `confirmer: true` débloque l'envoi, et la confirmation est notée dans le journal.
 2. **Droits** : aucune action ne contourne `filtrerActions()`. Un geste fait hors actions vérifie
-   le droit lui-même (`autorise(...)` dans `app.js`).
+   le droit lui-même (`autorise(...)` dans `src/service.js`). Le serveur du carnet revérifie la
+   forme de chaque action reçue (`operationPropre` dans `api/_carnet.js`).
 3. **Numéro de table** : Mistral ne doit jamais deviner un numéro absent de la phrase (consigne dans
    `INSTRUCTIONS`). Une action destructrice sans table (`annuler_tout`) demande « pour quelle table ? ».
    Un numéro de table invalide (`__proto__`, caractères spéciaux, plus de 12 caractères) est refusé.
@@ -62,8 +63,11 @@ L'envoi annonce aussi « Nouveau bon bar, table 52 : 2 Mojito. » (catégorie `b
    - ajouter le type dans `TYPES`, sinon `nettoyer()` le supprime ;
    - le décrire dans `INSTRUCTIONS` avec un exemple JSON et des phrases types ;
    - si l'action a un nouveau champ, l'ajouter dans `nettoyer()`.
-4. **`app.js`** : si l'action doit aussi exister à la main (mode classique), ajouter un bouton qui
-   appelle `appliquerEtAnnoncer([{ type: "mon_action", … }])`. Si elle est destructrice, demander
+4. **Interface (`src/composants/`)** : si l'action doit aussi exister à la main (mode classique),
+   ajouter un bouton qui appelle `appliquerEtAnnoncer([{ type: "mon_action", … }])` (de
+   `src/service.js`). L'action part alors aussi dans le carnet commun : si elle a un champ que
+   l'IA ne donne pas (comme `unite`), l'ajouter dans `operationPropre` (`api/_carnet.js`), sinon
+   le serveur le retire. Si elle est destructrice, demander
    un second appui pour confirmer, sans `confirm()` (il est bloquant sur iPhone). Masquer le
    bouton si `!autorise("mon_droit")`.
 5. **`tests/test.mjs`** : ajouter un test sur l'effet attendu, sur `nettoyer()` et sur le refus pour

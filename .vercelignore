@@ -3,3 +3,4 @@ docs
 tests
 *.md
 .env*
+supabase

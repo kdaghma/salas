@@ -30,16 +30,45 @@ Toutes les couleurs sont des variables CSS en haut de `styles.css` :
 | `--pret` | `#4fae6a` | prêt |
 | `--rayon` | `6px` | arrondi commun |
 
-Les teintes des catégories sont les classes `.t0` à `.t9` de `styles.css`. `app.js` les attribue
+Les teintes des catégories sont les classes `.t0` à `.t9` de `styles.css`. `src/outils.js` (`teinte`) les attribue
 dans l'ordre d'apparition des catégories dans la carte (fonction `teinte`).
 
 **Aucun style en ligne** : ni bloc `<style>` dans la page, ni attribut `style="…"` dans le HTML
-produit par `app.js`. La politique de sécurité (CSP) les bloque. Tout passe par une classe de
+produit par les composants React (ni `style={…}`). La politique de sécurité (CSP) les bloque. Tout passe par une classe de
 `styles.css` (par exemple `.pleine` pour occuper toute la largeur d'une grille).
 
 ## Les écrans
 
-**Connexion** (écran plein, à chaque ouverture de l'appli) :
+**Page de connexion par compte** (`login.html`, 0.9.0, JavaScript simple sans React ; détail dans
+[CONNEXION.md](CONNEXION.md)) :
+- *Présentation* (première visite) : la salle vue en 3D, en CSS seulement. On y voit le bar, la
+  passe de la cuisine, cinq tables numérotées et trois serveurs dessinés comme des silhouettes
+  (chemise blanche, tablier noir, assiette sur le bras levé). Chaque légende qui monte en faisant
+  défiler la page change d’étape :
+  - la caméra tourne ;
+  - les serveurs **marchent** vers leur nouvelle place (jambes et léger rebond, seulement pendant
+    le déplacement) ;
+  - selon l’étape : une bulle « Table 12… », les bons imprimés qui sortent au bar et en cuisine,
+    la pastille « Prêt » verte et la bulle « Oreillette » au-dessus du seul serveur concerné,
+    puis « Réglée » sur la table 12.
+- *Plateau* (fin du défilement) : le plateau arrive de la droite, incliné, puis se pose à plat
+  avec le **ticket de connexion** :
+  - en-tête en police à chasse fixe et ligne pointillée, comme un ticket de caisse ;
+  - champs de 58 px, texte en 17 px (pas de zoom sur iPhone), bouton « Se connecter » de 60 px ;
+  - « Afficher » dans le champ du mot de passe, lien « Mot de passe oublié ? ».
+
+  Après la connexion, le plateau repart vers la gauche. Pendant qu’une session déjà ouverte est
+  vérifiée, l’écran « Reconnexion… » s’affiche.
+- Couleurs de la caisse uniquement. Le vert « Prêt » / « Réglée » et le rouge des erreurs ne
+  servent qu’à leur sens. Aucun dégradé, aucun halo.
+- Le réglage « Réduire les animations » coupe tout mouvement.
+- Le script ne pose aucun style : il change l’attribut `data-etape` de la scène et des classes
+  (`anime`, `marche`, `arrive`, `part`, `au-plateau`, `verification`).
+
+**Espace responsable** (`admin.html`) : le même ticket, avec « Bonjour, prénom », la liste de ce
+qui arrive bientôt, « Ouvrir la caisse » et « Se déconnecter ».
+
+**Connexion de la caisse** (écran plein, à chaque ouverture de l'appli) :
 - *Première installation* (aucun compte) : nom, code PIN de 6 chiffres deux fois, code d'accès du
   serveur. Crée le compte directeur, puis affiche une seule fois le **code de secours**
   (`XXXX-XXXX-XXXX`, encadré en pointillés) avec le bouton « J'ai noté le code ».
@@ -147,14 +176,30 @@ encaisser). Une carte par table ouverte, avec le numéro, le total, les couverts
 
 ## Où modifier quoi
 
+Depuis 0.8.0, l'écran est construit avec **React** (dossier `src/`, compilé par Vite). Le style ne
+change pas : tout reste dans `styles.css`, avec les mêmes classes. React échappe tout texte affiché
+tout seul ; **ne jamais utiliser `dangerouslySetInnerHTML`** ni la propriété `style={…}`
+(la CSP interdit les styles en ligne : utiliser une classe).
+
 | Je veux changer… | Fichier | Endroit |
 |---|---|---|
 | une couleur, une taille, un espacement | `styles.css` | variables `:root`, puis la section concernée |
-| la structure d'un écran | `index.html` | `<section id="vue-…">` |
-| ce qu'affiche une tuile, une ligne, un bon | `app.js` | `rendreCaisse` (modes `liste` et `tuiles`), `ligneHTML`, `rendreBons`… |
-| l'onde et le dock du micro | `index.html` + `styles.css` | `.pt-voix`, `.dock`, `.onde`, `#btn-parler` |
-| ce qui se passe quand on touche un bouton | `app.js` | partie « Interactions » (`addEventListener`) |
+| la barre du haut, les onglets, la pastille du carnet | `src/composants/BarreHaut.jsx` | `CONNEXIONS`, `ONGLETS` |
+| ce qu'affiche une tuile ou une ligne de produit | `src/composants/Caisse.jsx` | `Produits` (modes `liste` et `tuiles`) |
+| le ticket de la table, ses boutons | `src/composants/Ticket.jsx` | `Ligne`, `Ticket` |
+| l'onde et le dock du micro | `src/composants/Micro.jsx` + `Icones.jsx` + `styles.css` | `.pt-voix`, `.dock`, `.onde`, `#btn-parler` |
+| Salle, Bar, Cuisine, Carte | `src/composants/Pages.jsx` | `Salle`, `Bons`, `Carte` |
+| les fenêtres (table, format, addition) | `src/composants/Fenetres.jsx` | `DialogueTable`, `DialogueFormat`, `DialogueAddition` |
+| l'écran de connexion de la caisse | `src/composants/Depart.jsx` | `Installation`, `Pin`, `Secours`, `NouveauPin` |
+| la page de connexion par compte : textes, formulaires | `login.html` | légendes `<li class="etape">`, `#formulaire`, `#nouveau` |
+| la présentation 3D : décor, places des serveurs, caméra | `login.css` | `.scene[data-etape="N"] .serveur.a { left; top }` (en % du sol), `.scene[data-etape="N"] .salle3d` |
+| le plateau, le ticket, les champs | `login.css` | `.plateau`, `.ticket`, `.champ`, `.bouton` |
+| ce que fait la page de connexion, les messages d'erreur | `login.js`, `auth.js` | `seConnecter`, `entrer`, `traduireErreur` |
+| l'écran Équipe | `src/composants/Equipe.jsx` | `Statistiques`, `Reglages`, `JournalSecurite`, `DialogueCompte`, `DialoguePoste` |
+| ce qui se passe quand on agit (règles, oreillette, carnet) | `src/service.js` | `executer`, `appliquerEtAnnoncer`, `annoncer`, `synchroniser` |
 | une règle du service | `logique.js` | voir `docs/ACTIONS.md` |
 | un droit, une catégorie d'écoute, les postes de départ | `comptes.js` | `DROITS`, `ECOUTES`, `equipeInitiale` |
-| l'écran de connexion ou d'équipe | `index.html` + `app.js` | `#depart`, `#vue-equipe` ; parties « Connexion » et « Équipe » |
-| l'addition, les statistiques | `app.js` + `logique.js` | `ouvrirAddition`, `rendreStats` ; `encaisser`, `statistiques` |
+
+**Pastille du carnet** (sous « Assistant de salle ») : verte « Service partagé », grise « Sur cet
+appareil », ambre « Hors ligne · N en attente » (classes `.pastille-service.local` et
+`.hors-ligne`). Dans Salle, chaque table affiche le nom de son serveur.
