@@ -1,91 +1,189 @@
-// Page de connexion (login.html), sans framework.
-//   1. Présentation : la salle en 3D ; les serveurs se déplacent au fil du défilement, puis le
-//      plateau arrive avec le formulaire.
-//   2. Connexion Supabase (e-mail + mot de passe), lecture du rôle dans « profils », puis
-//      redirection : admin → admin.html ; serveur, barman, cuisine → index.html.
+// Page d'accueil et de connexion (login.html), sans framework.
+//   1. Présentation : la maquette 3D (scene3d.js) et le moniteur (hud.js) racontent un service en
+//      trois chapitres, au fil du défilement ou d'une démo automatique. Un seul nombre pilote tout :
+//      la progression p (0 → 1), calculée ici et expliquée dans histoire.js.
+//   2. Connexion Supabase (e-mail + mot de passe) dans un tiroir : lecture du rôle dans « profils »,
+//      puis redirection : admin → admin.html ; serveur, barman, cuisine → index.html.
 //   3. « Mot de passe oublié » et choix d'un nouveau mot de passe (lien reçu par e-mail).
-// Le script ne pose AUCUN style : il change seulement des classes et l'attribut data-etape.
-// Toutes les animations sont dans login.css (la CSP interdit les styles en ligne).
-// Voir docs/CONNEXION.md.
+// Le script ne pose AUCUN style : il change des classes et des attributs. Tout le dessin est dans
+// login.css (la CSP interdit les styles en ligne). Voir docs/CONNEXION.md et docs/INTERFACE.md.
 import {
   chargerConfig, creerAuth, sessionGardee, oublierSession, lireRetour, pageDuRole,
   ErreurConnexion, FORMAT_EMAIL, MDP_MIN, PAGE_CONNEXION,
 } from "./auth.js";
+import { limiter, lisser, chapitreDe, NB_CHAPITRES } from "./histoire.js";
+import { creerHud } from "./hud.js";
 
 const $ = (id) => document.getElementById(id);
 const racine = document.documentElement;
 const animer = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-const CLE_INTRO = "salle.intro-vue"; // présentation déjà vue : on va droit au plateau
+const tactile = matchMedia("(pointer: coarse)").matches;
+const CLE_CONNU = "salle.acces-rapide"; // ce téléphone a déjà servi à se connecter : le tiroir s'ouvre tout seul
 const PAS_CONFIGURE = "La connexion n'est pas encore configurée : ajoutez SUPABASE_URL et SUPABASE_ANON_KEY dans Vercel.";
-const DELAI_LIEN = 60; // secondes entre deux « Mot de passe oublié » (Supabase impose aussi une limite)
+const PROFIL_INTROUVABLE = "Profil introuvable — contactez votre responsable";
+const DELAI_LIEN = 60;  // secondes entre deux « Mot de passe oublié » (Supabase impose aussi une limite)
+const DUREE_DEMO = 30000; // millisecondes
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let auth = null;          // client Supabase Auth, créé une fois la configuration reçue
 let sessionLien = null;   // session donnée par un lien e-mail : gardée en mémoire seulement
 let finAttenteLien = 0;   // « Mot de passe oublié » bloqué jusqu'à cette heure
+let hud = null;           // le moniteur (hud.js)
+let scene = null;         // la maquette 3D (scene3d.js), absente si WebGL manque
 
 // ===================================================================
-// Présentation animée
+// Présentation : le défilement donne la progression p
 // ===================================================================
 
 function installerHistoire() {
-  const scene = $("scene");
-  const etapes = [...document.querySelectorAll(".etape")];
-  const legendes = etapes.map((e) => e.querySelector(".legende"));
-  const arrivee = $("arrivee");
-  const fin = etapes.length; // dernière étape de la scène : les serveurs apportent le plateau
-  let courante = -1;
+  const piste = $("piste");
+  const plateau = $("histoire");
+  const chapitres = [...document.querySelectorAll(".chapitre")];
+  const rails = [...document.querySelectorAll(".rail progress")];
+  let course = 1;   // distance de défilement qui correspond à p = 1
   let demande = 0;
-  let minuteur = 0;
+  let courant = -1;
 
-  if (animer) racine.classList.add("anime");
+  const mesurer = () => { course = Math.max(1, piste.offsetHeight - plateau.offsetHeight); };
 
-  function allerA(n) {
-    if (n === courante) return;
-    courante = n;
-    scene.dataset.etape = String(n);
-    etapes.forEach((e, i) => e.classList.toggle("actif", i === n));
-    // Les serveurs marchent pendant leur déplacement (1,4 s, comme la transition CSS), puis s'arrêtent
-    scene.classList.add("marche");
-    clearTimeout(minuteur);
-    minuteur = setTimeout(() => scene.classList.remove("marche"), 1400);
-  }
-
-  // Étape = dernière légende entrée dans le bas de l'écran ; le plateau arrive en fin de page
-  function regarder() {
+  function appliquer() {
     demande = 0;
-    const h = window.innerHeight;
-    let n = 0;
-    legendes.forEach((l, i) => { if (l.getBoundingClientRect().top < h * 0.8) n = i; });
-    const auPlateau = arrivee.getBoundingClientRect().top < h * 0.65;
-    if (auPlateau) { n = fin; plateauArrive(); }
-    racine.classList.toggle("au-plateau", auPlateau);
-    allerA(n);
+    const p = limiter(window.scrollY / course);
+    hud?.definirProgression(p);
+    scene?.definirProgression(p);
+    const { index } = chapitreDe(p);
+    if (index !== courant) {
+      courant = index;
+      chapitres.forEach((c, i) => c.classList.toggle("actif", i === index));
+    }
+    rails.forEach((r, i) => { r.value = limiter(p * NB_CHAPITRES - i); }); // l'avancement de chaque chapitre
+    racine.classList.toggle("defile", window.scrollY > 24);
   }
 
-  const surveiller = () => { demande ||= requestAnimationFrame(regarder); };
+  const surveiller = () => { demande ||= requestAnimationFrame(appliquer); };
   addEventListener("scroll", surveiller, { passive: true });
-  addEventListener("resize", surveiller);
-  // Quelqu'un qui arrive au clavier dans le formulaire : le plateau est là tout de suite
-  $("plateau").addEventListener("focusin", plateauArrive);
-
-  // Présentation déjà vue sur ce téléphone : directement au plateau
-  let dejaVue = false;
-  try { dejaVue = localStorage.getItem(CLE_INTRO) === "1"; } catch { /* stockage interdit */ }
-  if (dejaVue) allerAuPlateau();
-  regarder();
+  addEventListener("resize", () => { mesurer(); surveiller(); });
+  mesurer();
+  appliquer();
+  return { course: () => course, rafraichir: appliquer };
 }
 
-function plateauArrive() {
-  const plateau = $("plateau");
-  if (plateau.classList.contains("arrive")) return;
-  plateau.classList.add("arrive");
-  try { localStorage.setItem(CLE_INTRO, "1"); } catch { /* stockage interdit */ }
+// ===================================================================
+// Démo : la page défile toute seule, la personne reprend la main quand elle veut
+// ===================================================================
+
+function installerDemo(histoire) {
+  const barre = $("demo-barre");
+  const progres = $("demo-progres");
+  const texte = $("demo-texte");
+  let actif = false;
+  let image = 0;
+  let ecoule = 0;
+  let dernier = 0;
+
+  const allerA = (p) => window.scrollTo({ top: p * histoire.course(), behavior: "instant" });
+  // Animations réduites : trois arrêts sur image au lieu d'un mouvement continu
+  const paliers = (u) => (u < 0.33 ? 0.1 : u < 0.66 ? 0.5 : u < 0.97 ? 0.85 : 1);
+  const courbe = (u) => 0.7 * u + 0.3 * lisser(u); // un peu plus lent au début et à la fin
+
+  const surMain = () => arreter(false);
+
+  function arreter(fini) {
+    if (!actif) return;
+    actif = false;
+    cancelAnimationFrame(image);
+    for (const ev of ["wheel", "touchstart", "keydown"]) removeEventListener(ev, surMain);
+    racine.classList.remove("demo");
+    if (fini) { barre.dataset.etat = "fini"; texte.textContent = "Démo terminée"; } else { barre.hidden = true; }
+  }
+
+  function lancer() {
+    if (actif) return;
+    actif = true;
+    ecoule = 0;
+    dernier = performance.now();
+    racine.classList.add("demo");
+    barre.hidden = false;
+    barre.dataset.etat = "en-cours";
+    texte.textContent = "Démo en cours";
+    progres.value = 0;
+    allerA(0);
+    // Toute action de la personne (molette, doigt, clavier) arrête la démo et lui rend la main
+    for (const ev of ["wheel", "touchstart", "keydown"]) addEventListener(ev, surMain, { passive: true });
+    const pas = (t) => {
+      if (!actif) return;
+      ecoule += Math.min(100, t - dernier); // un onglet en veille ne fait pas avancer la démo
+      dernier = t;
+      const u = limiter(ecoule / DUREE_DEMO);
+      allerA(animer ? courbe(u) : paliers(u));
+      progres.value = u;
+      if (u >= 1) { arreter(true); return; }
+      image = requestAnimationFrame(pas);
+    };
+    image = requestAnimationFrame(pas);
+  }
+
+  for (const b of document.querySelectorAll(".lancer-demo")) b.addEventListener("click", lancer);
+  $("demo-stop").addEventListener("click", () => arreter(false));
+  $("demo-rejouer").addEventListener("click", lancer);
+  return { arreter: () => arreter(false) };
 }
 
-function allerAuPlateau() {
-  $("arrivee").scrollIntoView({ behavior: "instant", block: "start" });
-  plateauArrive();
+// ===================================================================
+// Scène 3D : chargée après la vérification de la session (une personne déjà connectée ne la télécharge pas)
+// ===================================================================
+
+// Sans WebGL (vieux téléphone, accélération désactivée), la page se passe de 3D : on ne télécharge pas
+// Three.js pour rien et la console reste propre.
+function webglDisponible() {
+  try {
+    const essai = document.createElement("canvas");
+    const gl = essai.getContext("webgl2") || essai.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext(); // libère aussitôt ce contexte d'essai
+    return Boolean(gl);
+  } catch {
+    return false;
+  }
+}
+
+async function chargerScene(histoire) {
+  if (!webglDisponible()) return;
+  try {
+    const { creerScene } = await import("./scene3d.js");
+    scene = await creerScene($("scene3d"), {
+      fenetre: $("fenetre3d"), animer, tactile,
+      surPerte: () => { scene = null; racine.classList.remove("scene-prete"); },
+    });
+    racine.classList.add("scene-prete");
+    histoire.rafraichir(); // donne la progression actuelle à la scène
+  } catch {
+    scene = null; // pas de WebGL, ou fichier introuvable : la page se passe de 3D, le reste fonctionne
+  }
+}
+
+// ===================================================================
+// Tiroirs (dialogues natifs) : connexion et sécurité
+// ===================================================================
+
+function creerTiroir(dialogue) {
+  let minuteur = 0;
+  function ouvrir() {
+    if (dialogue.open) return;
+    clearTimeout(minuteur);
+    if (typeof dialogue.showModal === "function") dialogue.showModal(); else dialogue.setAttribute("open", "");
+    // Deux images : le tiroir est d'abord posé hors écran, puis il glisse en place
+    requestAnimationFrame(() => requestAnimationFrame(() => dialogue.classList.add("ouvert")));
+  }
+  function fermer() {
+    if (!dialogue.open) return;
+    dialogue.classList.remove("ouvert");
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => dialogue.close(), animer ? 380 : 0);
+  }
+  dialogue.addEventListener("cancel", (ev) => { ev.preventDefault(); fermer(); }); // Échap : même animation
+  dialogue.addEventListener("click", (ev) => { if (ev.target === dialogue) fermer(); }); // clic sur le fond
+  for (const b of dialogue.querySelectorAll("[data-fermer]")) b.addEventListener("click", fermer);
+  return { ouvrir, fermer };
 }
 
 // ===================================================================
@@ -108,10 +206,16 @@ function messageDe(e) {
   return "La connexion a échoué. Réessayez.";
 }
 
-// Pendant un appel : tout est bloqué, le bouton principal dit ce qui se passe
+// Pendant un appel : tout est bloqué, le bouton principal montre une roue et dit ce qui se passe
 function occuper(texte) {
-  for (const el of document.querySelectorAll(".ticket input, .ticket button")) el.disabled = Boolean(texte);
-  for (const b of [$("valider"), $("enregistrer")]) b.textContent = texte || b.dataset.texte;
+  for (const el of document.querySelectorAll("#formulaire input, #formulaire button, #nouveau input, #nouveau button, #oublie")) {
+    el.disabled = Boolean(texte);
+  }
+  for (const b of [$("valider"), $("enregistrer")]) {
+    b.querySelector(".libelle").textContent = texte || b.dataset.texte;
+    b.querySelector(".roue").hidden = !texte;
+    b.setAttribute("aria-busy", String(Boolean(texte)));
+  }
   if (!texte) majOublie();
 }
 
@@ -137,17 +241,18 @@ async function client() {
   return auth;
 }
 
-// Lit le rôle puis ouvre la bonne page. Rôle absent ou inconnu : déconnexion et message clair.
+// Lit le rôle puis ouvre la bonne page. Profil absent ou rôle inconnu : déconnexion et message clair.
 async function entrer(session, { depart = false } = {}) {
   const profil = await auth.profil(session);
   const page = profil && pageDuRole(profil.role);
   if (!page) {
     await auth.seDeconnecter();
-    throw new ErreurConnexion("Ce compte n'a pas encore de rôle. Demandez à votre responsable de l'ajouter.", "sans_role");
+    throw new ErreurConnexion(PROFIL_INTROUVABLE, "sans_role");
   }
+  try { localStorage.setItem(CLE_CONNU, "1"); } catch { /* stockage interdit */ }
   if (depart && animer) {
-    $("plateau").classList.add("part"); // le plateau repart avant d'ouvrir la page
-    await pause(420);
+    racine.classList.add("sortie"); // la page s'efface avant d'ouvrir la suivante
+    await pause(320);
   }
   location.replace(page); // replace : le bouton « retour » ne ramène pas ici
 }
@@ -161,7 +266,7 @@ async function seConnecter(ev) {
   if (navigator.onLine === false) { dire("Pas de connexion Internet"); return; }
 
   taire();
-  occuper("Connexion…");
+  occuper("Connexion sécurisée…");
   try {
     const a = await client();
     const session = await a.seConnecter(email, mdp);
@@ -221,12 +326,6 @@ async function enregistrerNouveau(ev) {
   }
 }
 
-function montrerNouveau() {
-  $("bloc-connexion").hidden = true;
-  $("bloc-nouveau").hidden = false;
-  allerAuPlateau();
-}
-
 // Bouton « Afficher » : montre le mot de passe le temps de vérifier ce qu'on a tapé
 function installerVoir() {
   for (const b of document.querySelectorAll(".voir")) {
@@ -246,8 +345,14 @@ function installerVoir() {
 // ===================================================================
 
 async function demarrer() {
-  installerHistoire();
   installerVoir();
+  const tiroir = creerTiroir($("tiroir"));
+  const securite = creerTiroir($("securite"));
+  let demo = null; // la démo (créée plus bas) : se connecter l'arrête
+  const ouvrirConnexion = () => { demo?.arreter(); tiroir.ouvrir(); };
+  $("ouvrir-tiroir").addEventListener("click", ouvrirConnexion);
+  for (const b of document.querySelectorAll("[data-ouvrir='tiroir']")) b.addEventListener("click", ouvrirConnexion);
+  $("ouvrir-securite").addEventListener("click", securite.ouvrir);
   $("formulaire").addEventListener("submit", seConnecter);
   $("nouveau").addEventListener("submit", enregistrerNouveau);
   $("oublie").addEventListener("click", motDePasseOublie);
@@ -260,8 +365,6 @@ async function demarrer() {
   if (sortie) {
     try { await (await client()).seDeconnecter(); } catch { /* hors ligne : oubliée quand même plus bas */ }
     oublierSession();
-    allerAuPlateau();
-    dire("Vous êtes déconnecté. Le compte suivant peut se connecter.", "info");
   }
 
   // Une session existe déjà sur ce téléphone : écran « Reconnexion… » le temps de vérifier
@@ -269,14 +372,17 @@ async function demarrer() {
   const choisirMdp = Boolean(retour?.session) && (retour.type === "recovery" || retour.type === "invite");
   if (gardee || (retour?.session && !choisirMdp)) racine.classList.add("verification");
 
+  let message = null;      // { texte, genre } à montrer dans le tiroir
+  let ouvrirTiroir = false;
+  let bloque = false;      // connexion pas configurée : les boutons restent bloqués
   try {
     await client();
     if (retour?.erreur) {
-      allerAuPlateau();
-      dire(retour.erreur);
+      message = { texte: retour.erreur, genre: "erreur" };
+      ouvrirTiroir = true;
     } else if (choisirMdp) {
       sessionLien = retour.session; // jamais enregistrée tant que le mot de passe n'est pas choisi
-      montrerNouveau();
+      ouvrirTiroir = true;
     } else if (retour?.session) {
       auth.garder(retour.session);
       await entrer(retour.session);
@@ -287,12 +393,33 @@ async function demarrer() {
       if (session) { await entrer(session); return; }
     }
   } catch (e) {
-    allerAuPlateau();
-    dire(messageDe(e));
-    if (e.code === "non_configure") { racine.classList.remove("verification"); return; } // boutons restent bloqués
+    message = { texte: messageDe(e), genre: "erreur" };
+    ouvrirTiroir = true;
+    bloque = e.code === "non_configure";
   }
+  if (sortie && !message) message = { texte: "Vous êtes déconnecté. Le compte suivant peut se connecter.", genre: "info" };
+  if (sortie) ouvrirTiroir = true;
+  let connu = false;
+  try { connu = localStorage.getItem(CLE_CONNU) === "1"; } catch { /* stockage interdit */ }
+  if (connu) ouvrirTiroir = true; // un téléphone d'équipe : on va droit au formulaire
+
   racine.classList.remove("verification");
-  occuper("");
+  if (!bloque) occuper("");
+
+  // Présentation : défilement, moniteur, démo, puis la maquette 3D (chargée à part)
+  const histoire = installerHistoire();
+  hud = creerHud($("hud"), { animer });
+  demo = installerDemo(histoire);
+  histoire.rafraichir();
+  chargerScene(histoire);
+
+  if (choisirMdp) {
+    $("bloc-connexion").hidden = true;
+    $("bloc-nouveau").hidden = false;
+  }
+  if (message) dire(message.texte, message.genre);
+  if (ouvrirTiroir) tiroir.ouvrir();
+  if (choisirMdp) $("mdp1").focus(); // lien reçu par e-mail : on tape tout de suite le nouveau mot de passe
 }
 
 demarrer();

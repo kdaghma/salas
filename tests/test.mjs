@@ -1,6 +1,6 @@
 // Tests sans navigateur ni clé Mistral : node tests/test.mjs
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { parserCSV, etatInitial, appliquerActions, marquerPret, fermerTable, alternative } from "../logique.js";
 import { nettoyer, POST as comprendre } from "../api/comprendre.js";
 
@@ -752,6 +752,267 @@ await test("attaque : /api/config ne donne jamais une clé secrète, même coll�
   assert.deepEqual(statuts, [200, 200, 200, 429, 429], "limite de débit propre à /api/config");
   for (const k of ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SECRET_KEY", "LIMITE_CONFIG_PAR_MINUTE"]) delete process.env[k];
   Object.assign(process.env, env);
+});
+
+// ---------------------------------------------------------------------------
+// Page d'accueil (0.10.0) : le récit, le moniteur et le contenu des pages
+// ---------------------------------------------------------------------------
+
+const R = await import("../histoire.js");
+const M = await import("../hud.js");
+const lire = (fichier) => readFileSync(new URL(`../${fichier}`, import.meta.url), "utf8");
+
+await test("récit : trois chapitres égaux, jalons dans l'ordre, valeurs absurdes ramenées dans [0, 1]", () => {
+  const indices = [0, 0.32, 0.34, 0.66, 0.67, 1, 2, -1, NaN, Infinity, "0.9", null].map((p) => R.chapitreDe(p).index);
+  assert.deepEqual(indices, [0, 0, 1, 1, 2, 2, 2, 0, 0, 0, 0, 0]);
+  assert.equal(R.chapitreDe(0.5).q, 0.5);
+  const jalons = Object.values(R.JALONS);
+  assert.deepEqual(jalons, [...jalons].sort((a, b) => a - b), "les jalons se suivent dans l'ordre du service");
+  assert.ok(jalons.every((v) => v >= 0 && v < 1));
+  assert.ok(Object.isFrozen(R.JALONS) && Object.isFrozen(R.MONDE) && Object.isFrozen(R.MONDE.tables) && Object.isFrozen(R.CLES_CAMERA));
+});
+
+await test("récit : la caméra est continue (aucun saut), reste dans des bornes, et ignore les valeurs absurdes", () => {
+  let avant = R.poseCamera(0);
+  for (let i = 1; i <= 1000; i++) {
+    const p = i / 1000;
+    const pose = R.poseCamera(p);
+    for (const v of [...pose.cible, pose.azimut, pose.elevation, pose.distance]) assert.ok(Number.isFinite(v), `nombre fini à ${p}`);
+    assert.ok(pose.distance > 0.4 && pose.distance < 1.15, `distance ${pose.distance} à ${p}`);
+    assert.ok(pose.elevation > 30 && pose.elevation < 65, `élévation ${pose.elevation} à ${p}`);
+    assert.ok(Math.abs(pose.azimut) < 25, `azimut ${pose.azimut} à ${p}`);
+    assert.ok(Math.abs(pose.cible[0]) < 3 && pose.cible[2] > -4 && pose.cible[2] < 1.5, `cible ${pose.cible} à ${p}`);
+    assert.ok(Math.abs(pose.distance - avant.distance) < 0.01 && Math.abs(pose.elevation - avant.elevation) < 0.3 && Math.abs(pose.azimut - avant.azimut) < 0.3, `saut de caméra à ${p}`);
+    avant = pose;
+  }
+  R.poseCamera(0).cible.forEach((v, k) => assert.ok(Math.abs(v - R.CLES_CAMERA[0].cible[k]) < 1e-9, "elle part de la première pose"));
+  assert.ok(Math.abs(R.poseCamera(1).distance - R.CLES_CAMERA.at(-1).distance) < 1e-9, "elle finit sur la dernière pose");
+  assert.deepEqual(R.poseCamera(-3), R.poseCamera(0));
+  assert.deepEqual(R.poseCamera(NaN), R.poseCamera(0));
+  assert.deepEqual(R.poseCamera(9), R.poseCamera(1));
+});
+
+await test("récit : le serveur reste dans la salle, n'avance que vers la table, ne porte le plateau qu'après l'avoir pris", () => {
+  const { demiLargeur, demiProfondeur, rayonTable } = R.MONDE;
+  let avant = 0;
+  for (let i = 0; i <= 1000; i++) {
+    const p = i / 1000;
+    const s = R.serveur(p);
+    assert.ok(Math.abs(s.x) <= demiLargeur && Math.abs(s.z) <= demiProfondeur, `dans la salle à ${p}`);
+    assert.ok(s.u >= avant && s.u <= 1, "le trajet avance, il ne recule jamais");
+    avant = s.u;
+    assert.equal(s.porte, p >= R.JALONS.plateau);
+    assert.ok(!(s.alerte && s.enRoute), "pas d'alerte et de route en même temps");
+  }
+  assert.equal(R.serveur(R.JALONS.plateau - 0.01).u, 0, "il attend l'alerte avant de partir");
+  const arrivee = R.serveur(1);
+  assert.ok(Math.hypot(arrivee.x - R.table12.x, arrivee.z - (R.table12.z - rayonTable - 0.2)) < 1e-6, "il s'arrête devant la table 12");
+  for (const route of [...Object.values(R.ROUTES), R.RESEAU.tronc, ...R.RESEAU.alimentations, ...R.RESEAU.branches]) {
+    for (const [x, z] of route) assert.ok(Math.abs(x) <= demiLargeur && Math.abs(z) <= demiProfondeur, "les trajets restent dans la salle");
+  }
+  for (const t of R.MONDE.tables) assert.ok(Math.abs(t.x) + rayonTable <= demiLargeur && Math.abs(t.z) + rayonTable <= demiProfondeur, `table ${t.id} dans la salle`);
+  assert.deepEqual(R.suivre([[0, 0], [10, 0]], 0.5), [5, 0]);
+  assert.deepEqual(R.suivre([[0, 0], [10, 0]], 7), [10, 0], "au-delà de 1 : le bout du trajet");
+  assert.equal(R.longueur([[0, 0], [3, 4]]), 5);
+});
+
+await test("récit : étiquettes de la scène en liste fermée (tons connus, textes courts), cohérentes avec le service", () => {
+  const tons = new Set(["orange", "sombre", "vert"]);
+  for (let i = 0; i <= 1000; i++) {
+    const e = R.etiquettes(i / 1000);
+    assert.deepEqual(Object.keys(e).sort(), ["avec", "bar", "cuisine", "sans", "t12"]);
+    for (const v of Object.values(e)) if (v) {
+      assert.ok(tons.has(v.ton), `ton ${v.ton}`);
+      assert.ok(typeof v.texte === "string" && v.texte.length > 0 && v.texte.length <= 32, `texte ${v.texte}`);
+      assert.ok(!/[<>&"'`]/.test(v.texte), "aucun caractère HTML dans une étiquette");
+    }
+  }
+  assert.deepEqual(R.etiquettes(0).t12, { texte: "TBL 12 · ÉCOUTE", ton: "sombre" });
+  assert.deepEqual(R.etiquettes(1).t12, { texte: "TBL 12 · SERVI", ton: "vert" });
+  assert.equal(R.etiquettes(0.5).bar.texte, "BAR · PRÊT");
+  assert.equal(R.etiquettes(0.5).cuisine.texte, "CUISINE · 2 ENTRECÔTES");
+  assert.equal(R.etiquettes(0.7).cuisine.texte, "PASSE · PRÊT");
+  assert.equal(R.etiquettes(0.9).avec.texte, "AVEC SALAS");
+  assert.equal(R.etiquettes(0.9).sans, null, "« sans Salas » disparaît avant la fin");
+  assert.equal(R.etiquettes(1).avec, null);
+  assert.doesNotThrow(() => R.etiquettes(NaN));
+  assert.equal(R.etiquettes(-5).t12.texte, "TBL 12 · ÉCOUTE");
+});
+
+await test("récit : courbes de niveau finies et dans la zone, aucune courbe sur un champ plat, relief éteint dans la salle", () => {
+  const zone = { x0: -20, x1: 20, z0: -14, z1: 14, pas: 0.5, niveaux: [-0.8, -0.2, 0.4, 1] };
+  const seg = R.courbesDeNiveau(R.relief, zone);
+  assert.ok(seg instanceof Float32Array && seg.length % 4 === 0 && seg.length > 400);
+  for (let i = 0; i < seg.length; i += 2) {
+    assert.ok(Number.isFinite(seg[i]) && Number.isFinite(seg[i + 1]));
+    assert.ok(seg[i] >= -20.001 && seg[i] <= 20.001 && seg[i + 1] >= -14.001 && seg[i + 1] <= 14.001, "segment dans la zone");
+  }
+  assert.equal(R.courbesDeNiveau(() => 0, zone).length, 0);
+  assert.equal(R.luminositeRelief(0, 0), 0);
+  assert.equal(R.luminositeRelief(R.MONDE.demiLargeur, 0), 0);
+  assert.equal(R.luminositeRelief(R.MONDE.demiLargeur + 3, 0), 0.5);
+  assert.equal(R.luminositeRelief(100, 100), 1);
+});
+
+await test("moniteur : heure UTC, texte coupé par caractère entier, scénario sur les jalons de la scène, aucun HTML", () => {
+  assert.equal(M.formaterHeure(new Date("2026-12-15T12:41:08.999Z")), "12:41:08Z");
+  assert.equal(M.debut("a🙂é", 2), "a🙂", "un caractère de deux unités n'est jamais coupé en deux");
+  assert.equal(M.debut("abc", -4), "");
+  assert.equal(M.debut("abc", 99), "abc");
+  const ordres = M.EVENEMENTS.map((e) => e.p);
+  assert.deepEqual(ordres, [...ordres].sort((a, b) => a - b), "événements dans l'ordre");
+  const jalons = new Set(Object.values(R.JALONS));
+  for (const e of M.EVENEMENTS) assert.ok(jalons.has(e.p), `l'événement ${e.p} est sur un jalon de la scène : moniteur et 3D restent d'accord`);
+  const genres = new Set(["ok", "pret", "cours", "alerte"]);
+  const lignes = [...M.EVENEMENTS.flatMap((e) => e.lignes), ...M.AMBIANCE, ...M.DEMARRAGE];
+  for (const l of lignes) {
+    assert.ok(genres.has(l.genre), `genre ${l.genre}`);
+    for (const t of [l.id, l.message, l.statut]) {
+      assert.ok(typeof t === "string" && t.length > 0 && t.length <= 40, `texte ${t}`);
+      assert.ok(!/[<>&"'`\\]/.test(t), `aucun caractère HTML dans « ${t} »`);
+    }
+  }
+  for (const e of M.EVENEMENTS) if (e.voix) {
+    assert.ok([">", "<"].includes(e.voix.sens));
+    assert.ok(e.voix.vitesse >= 20 && e.voix.vitesse <= 80);
+    assert.ok(!/[<>&"`\\]/.test(e.voix.texte));
+  }
+  assert.ok(Object.isFrozen(M.EVENEMENTS) && Object.isFrozen(M.AMBIANCE) && Object.isFrozen(M.DEMARRAGE));
+});
+
+await test("moniteur : le journal suit le récit (rejoué si on remonte, sans rebond), six lignes au plus, une phrase à la fois", () => {
+  // Un faux DOM minimal : le moniteur ne fait que créer des éléments et écrire du texte
+  class Faux {
+    constructor(nom) { this.nom = nom; this.className = ""; this.textContent = ""; this.enfants = []; this.classes = new Set(); this.parent = null; this.classList = { add: (c) => this.classes.add(c) }; }
+    get children() { return this.enfants; }
+    get firstElementChild() { return this.enfants[0] ?? null; }
+    append(...e) { for (const x of e) { x.parent = this; this.enfants.push(x); } }
+    remove() { const i = this.parent ? this.parent.enfants.indexOf(this) : -1; if (i >= 0) this.parent.enfants.splice(i, 1); }
+    replaceChildren() { this.enfants.length = 0; }
+  }
+  const toile = Object.assign(new Faux("canvas"), { width: 0, height: 0, getBoundingClientRect: () => ({ width: 300, height: 56 }), getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) });
+  const texte = new Faux("span"), invite = new Faux("span"), journal = new Faux("ul");
+  const choix = { ".onde": toile, ".transcription .texte": texte, ".transcription .invite": invite, ".journal": journal };
+  const racine = { querySelector: (s) => choix[s] };
+  const sauve = ["window", "document", "ResizeObserver", "cancelAnimationFrame"].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  Object.assign(globalThis, { window: { devicePixelRatio: 1 }, document: { createElement: (nom) => new Faux(nom), hidden: false }, ResizeObserver: class { observe() {} disconnect() {} }, cancelAnimationFrame: () => {} });
+  try {
+    const hud = M.creerHud(racine, { animer: false, maintenant: () => new Date("2026-12-15T12:00:00Z") });
+    const lignes = () => journal.enfants.map((li) => li.enfants.map((s) => s.textContent).join(" "));
+    const phrase = "Table 12 : deux entrecôtes saignantes, deux cafés. Allergie arachide.";
+    assert.equal(journal.enfants.length, M.DEMARRAGE.length, "le moniteur démarre avec ses lignes de démarrage");
+    hud.definirProgression(0);
+    assert.equal(journal.enfants.length, M.DEMARRAGE.length, "au repos, rien ne se répète");
+    hud.definirProgression(0.03);
+    assert.equal(texte.textContent, phrase);
+    assert.equal(invite.textContent, ">");
+    assert.match(lignes().at(-1), /^12:00:00Z SALA ÉCOUTE · SERVEUR A EN LIGNE$/);
+    hud.definirProgression(0.03);
+    assert.equal(journal.enfants.length, M.DEMARRAGE.length + 1, "un événement n'est joué qu'une fois");
+    hud.definirProgression(0.7);
+    assert.equal(invite.textContent, "<", "l'oreillette répond");
+    assert.equal(texte.textContent, "12, prête en cuisine.");
+    const n = journal.enfants.length;
+    hud.definirProgression(0.67);
+    hud.definirProgression(0.7);
+    assert.equal(journal.enfants.length, n, "un léger recul ne rejoue pas l'événement");
+    hud.definirProgression(1);
+    assert.equal(journal.enfants.length, 6, "six lignes au plus");
+    assert.match(lignes().at(-1), /SRV-A → TBL-12 SERVI$/);
+    for (const li of journal.enfants) {
+      for (const c of li.enfants.at(-1).classes) assert.ok(["ok", "pret", "cours", "alerte"].includes(c), `classe de statut ${c}`);
+    }
+    hud.definirProgression(0);
+    assert.equal(texte.textContent, "", "on remonte tout en haut : tout est remis à zéro");
+    assert.equal(invite.textContent, ">");
+    assert.equal(journal.enfants.length, M.DEMARRAGE.length);
+    hud.definirProgression(0.03);
+    assert.equal(texte.textContent, phrase, "et le récit se rejoue");
+    hud.arreter();
+  } finally {
+    for (const [k, d] of sauve) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+  }
+});
+
+await test("attaque : accueil, connexion et admin sans innerHTML, style ni script en ligne, ressource extérieure, micro ni réseau (hors auth.js)", () => {
+  const html = ["login.html", "admin.html", "index.html"];
+  for (const f of html) {
+    const t = lire(f);
+    assert.ok(!/\sstyle\s*=|<style\b/i.test(t), `${f} : pas de style en ligne (la CSP le bloque)`);
+    assert.ok(!/\son[a-z]+\s*=/i.test(t), `${f} : pas de gestionnaire d'événement en ligne`);
+    assert.ok(!/<script(?![^>]*\ssrc=)[^>]*>/i.test(t), `${f} : pas de script en ligne`);
+    assert.ok(!/javascript:/i.test(t), `${f} : pas d'adresse javascript:`);
+    assert.ok(!/(?:src|href|action)\s*=\s*["']\s*(?:https?:)?\/\//i.test(t), `${f} : aucune ressource d'un autre site`);
+  }
+  const css = lire("login.css");
+  assert.ok(!/@import/.test(css));
+  for (const [, adresse] of css.matchAll(/url\(\s*["']?([^"')]+)/g)) {
+    assert.ok(adresse.startsWith("data:image/svg+xml,") || /^\.\/node_modules\/@fontsource\/[\w-]+\/files\/[\w-]+\.woff2$/.test(adresse), `login.css : adresse non prévue ${adresse.slice(0, 60)}`);
+  }
+  const code = ["login.js", "admin.js", "hud.js", "histoire.js", "scene3d.js"];
+  for (const f of code) {
+    const t = lire(f);
+    assert.ok(!/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write|\beval\s*\(|new Function\b|createContextualFragment|DOMParser|\bsrcdoc\b/.test(t), `${f} : pas de HTML ni de code construit à la volée`);
+    assert.ok(!/\.style\b|setAttribute\(\s*["']style|\.cssText|adoptedStyleSheets|insertRule/.test(t), `${f} : aucun style posé par le script`);
+    assert.ok(!/https?:\/\//.test(t), `${f} : aucune adresse extérieure`);
+  }
+  for (const f of ["hud.js", "histoire.js", "scene3d.js"]) {
+    const t = lire(f);
+    assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|getUserMedia|mediaDevices|TextureLoader|FileLoader|ImageLoader|ImageBitmapLoader|localStorage|sessionStorage|document\.cookie/.test(t),
+      `${f} : la simulation n'a ni micro, ni réseau, ni chargement de fichier, ni stockage`);
+  }
+  assert.deepEqual([...lire("scene3d.js").matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]).sort(), ["./histoire.js", "three"], "scene3d.js n'importe que three (embarqué) et histoire.js");
+  assert.ok(!/localStorage\.setItem\((?!CLE_CONNU)/.test(lire("login.js")), "login.js ne garde que le drapeau « téléphone connu »");
+  assert.match(lire("login.js"), /import\("\.\/scene3d\.js"\)/, "la 3D est chargée à la demande (aucune adresse construite)");
+});
+
+await test("page de connexion : identifiants uniques, et chaque identifiant cherché par un script existe dans sa page", () => {
+  for (const [page, scripts] of [["login.html", ["login.js"]], ["admin.html", ["admin.js"]]]) {
+    const presents = [...lire(page).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(presents).size, presents.length, `${page} : identifiants uniques`);
+    for (const f of scripts) {
+      for (const m of lire(f).matchAll(/\$\("([^"]+)"\)|getElementById\("([^"]+)"\)/g)) {
+        const id = m[1] ?? m[2];
+        assert.ok(presents.includes(id), `${f} cherche #${id}, absent de ${page}`);
+      }
+    }
+  }
+  const login = lire("login.html");
+  assert.equal([...login.matchAll(/<h1[\s>]/g)].length, 1, "un seul titre principal");
+  assert.ok(login.includes("{{VERSION}}") && lire("vite.config.js").includes("{{VERSION}}"), "la version affichée vient de package.json");
+  for (const mot of ["Commande vocale", "Bar et cuisine synchronisés", "Un seul trajet"]) assert.ok(login.includes(mot), `chapitre « ${mot} » dans la page (lisible sans 3D)`);
+});
+
+await test("CSP : aucune source extérieure pour scripts, styles, polices et images ; ni unsafe-inline, ni unsafe-eval, ni joker", () => {
+  const entetes = JSON.parse(lire("vercel.json")).headers[0].headers;
+  const csp = entetes.find((h) => h.key === "Content-Security-Policy").value;
+  const dir = Object.fromEntries(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([nom, ...v]) => [nom, v]));
+  assert.deepEqual(dir["default-src"], ["'self'"], "les polices héritent de default-src : uniquement les nôtres");
+  assert.deepEqual(dir["script-src"], ["'self'"]);
+  assert.deepEqual(dir["style-src"], ["'self'"]);
+  assert.deepEqual(dir["img-src"], ["'self'", "data:"]);
+  assert.deepEqual(dir["connect-src"], ["'self'", "https://*.supabase.co", "wss://*.supabase.co"]);
+  assert.deepEqual(dir["object-src"], ["'none'"]);
+  assert.deepEqual(dir["frame-ancestors"], ["'none'"]);
+  assert.deepEqual(dir["base-uri"], ["'none'"]);
+  assert.equal(dir["font-src"], undefined);
+  for (const [nom, valeurs] of Object.entries(dir)) {
+    assert.ok(!valeurs.some((v) => /unsafe-|^\*$|^https?:$/.test(v)), `${nom} : ni unsafe-inline, ni unsafe-eval, ni joker`);
+  }
+});
+
+await test("dépendances de l'accueil : versions exactes, verrou à jour, polices embarquées présentes", () => {
+  const pkg = JSON.parse(lire("package.json"));
+  const verrou = JSON.parse(lire("package-lock.json"));
+  for (const nom of ["three", "@fontsource/barlow-condensed", "@fontsource/inter", "@fontsource/jetbrains-mono"]) {
+    assert.match(pkg.dependencies[nom], /^\d+\.\d+\.\d+$/, `${nom} : version exacte, sans ^ ni ~`);
+    assert.equal(verrou.packages[`node_modules/${nom}`].version, pkg.dependencies[nom], `${nom} : package-lock.json à jour`);
+  }
+  assert.equal(verrou.version, pkg.version, "package-lock.json : même version que package.json");
+  assert.equal(verrou.packages[""].version, pkg.version);
+  const fichiers = [...lire("login.css").matchAll(/url\("(\.\/node_modules\/@fontsource\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
+  assert.ok(fichiers.length >= 5, "cinq graisses de polices au moins");
+  for (const f of fichiers) assert.ok(existsSync(new URL(`../${f.slice(2)}`, import.meta.url)), `police absente : ${f}`);
 });
 
 console.log(`\n${ok} tests réussis`);
