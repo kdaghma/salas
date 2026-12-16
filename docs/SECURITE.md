@@ -178,19 +178,20 @@ de passe. Rien n'y est confidentiel, et rien n'y parle à un service extérieur.
   (`getUserMedia`), ni réseau (`fetch`, WebSocket…), ni chargement de fichier, ni stockage (testé). Le
   moniteur affiche « SIMULATION ». Le gyroscope n'est écouté que là où aucune autorisation n'est
   demandée (jamais sur iPhone) et ne sort pas de la page.
-- **Rien d'inventé** : la page n'affiche aucun chiffre de performance qui ne soit pas mesuré, et le
-  panneau « Sécurité » ne dit que des faits vérifiables dans le code (un site qui promet plus qu'il
-  ne tient est une faille de confiance, et un risque juridique).
+- **Rien d'inventé** : la page n'affiche aucun chiffre de performance qui ne soit pas mesuré (un site qui promet plus
+  qu'il ne tient est une faille de confiance, et un risque juridique). Le détail des protections
+  n'est pas affiché aux visiteurs (panneau « Sécurité » retiré en 0.10.1) : il reste dans ce
+  document, pour l'équipe ; la page n'offre ainsi aucune carte des défenses à un attaquant.
 - **Pas de ressources gaspillées** : résolution plafonnée (×2), moins de particules sur écran
   tactile, rendu à la demande avec « Réduire les animations », démo qui ne saute pas quand l'onglet
   dort, journal du moniteur borné à 6 lignes, perte du contexte WebGL gérée (la 3D se retire, la
   page continue), libération des ressources à l'arrêt (`dispose`). Sans WebGL, Three.js n'est même
   pas téléchargé.
-- **Fenêtres** : le tiroir de connexion et le panneau « Sécurité » sont des `<dialog>` natifs
+- **Fenêtres** : le tiroir de connexion est un `<dialog>` natif
   (focus gardé dans la fenêtre, Échap, fond inerte) ; aucun lien vers l'extérieur (pas de
   `target="_blank"`).
-- **Version affichée** : le panneau « Sécurité » montre la version de l'application (`package.json`), pas celle de
-  ses dépendances.
+- **Version affichée** : le bas du tiroir de connexion montre la version de l'application (`package.json`), pas
+  celle de ses dépendances.
 
 ### En-têtes et publication (failles 35 à 38, 137, 143, 147)
 `vercel.json` ajoute à chaque page les en-têtes suivants :

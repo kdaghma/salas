@@ -76,7 +76,7 @@ Mise en place de Supabase pas à pas : [CARNET.md](CARNET.md). Page de connexion
 **Compilation** : Vercel lance `npm run build` (Vite) à chaque mise en ligne et publie `dist/`
 (réglé dans `vercel.json`). Les fonctions serveur (`api/`) tournent à Paris (`cdg1`).
 
-**Version affichée** : le panneau « Sécurité » de l'accueil (« Salas, version … ») lit la version de `package.json` à la
+**Version affichée** : le bas du tiroir de connexion (« Salas, version … ») lit la version de `package.json` à la
 compilation (`{{VERSION}}` dans `login.html`, remplacé par `vite.config.js`). Changer la version à un
 seul endroit : `package.json` (et `package-lock.json`, qu'un test compare).
 

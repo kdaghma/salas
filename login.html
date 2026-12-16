@@ -32,7 +32,6 @@
 
     <nav class="liens" aria-label="Présentation">
       <a href="#chapitre-2">Architecture</a>
-      <button type="button" id="ouvrir-securite">Sécurité</button>
       <button type="button" class="lancer-demo">Démo</button>
     </nav>
 
@@ -77,7 +76,7 @@
                Le mot en gras est aussi le nom de la section affiché dans la barre du haut. -->
           <ol class="chapitres">
             <li class="chapitre actif">
-              <p class="chapitre-texte"><strong>Commande vocale.</strong> Le serveur parle, Salas écoute : « Table 12, deux entrecôtes saignantes. » La commande tombe sur la bonne table, et l'allergie signalée est confirmée avant tout envoi.</p>
+              <p class="chapitre-texte"><strong>Commande vocale.</strong> Le serveur va à la table, écoute le client, puis dicte dans son casque : « Table 12, deux entrecôtes saignantes. » La commande tombe sur la bonne table, et une allergie citée est confirmée avant tout envoi.</p>
             </li>
             <li class="chapitre">
               <p class="chapitre-texte"><strong>Bar et cuisine synchronisés.</strong> Le bon part tout seul : les boissons au bar, les plats en cuisine. Chaque poste ne voit que ce qui le concerne, et tous les téléphones partagent le même service.</p>
@@ -166,29 +165,7 @@
         </form>
       </div>
 
-      <p class="pied-tiroir">Le mot de passe n'est jamais enregistré par l'appli.</p>
-    </div>
-  </dialog>
-
-  <!-- ======= Panneau « Sécurité » : seulement des faits vérifiables dans le code (docs/SECURITE.md) ======= -->
-  <dialog class="tiroir" id="securite" aria-labelledby="titre-securite">
-    <div class="tiroir-corps">
-      <header class="tiroir-tete">
-        <p class="etiquette">Sécurité</p>
-        <button class="fermer" type="button" data-fermer aria-label="Fermer">
-          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-      </header>
-      <h2 id="titre-securite">Ce qui protège le service.</h2>
-      <ul class="faits">
-        <li><b>Un compte par personne.</b> E-mail et mot de passe ; le rôle (admin, serveur, barman, cuisine) décide de la page d'accueil.</li>
-        <li><b>Mot de passe jamais conservé</b> par l'application : il part directement vers le service de connexion.</li>
-        <li><b>Allergies : confirmation obligatoire</b> avant tout envoi en cuisine.</li>
-        <li><b>Aucune clé secrète dans le navigateur.</b> Elles restent sur le serveur de l'application.</li>
-        <li><b>Un site fermé aux scripts extérieurs.</b> Aucun script, aucune police ni image d'un autre site : la page ne charge que ses propres fichiers.</li>
-        <li><b>Base de données verrouillée.</b> Les clés publiques n'ont aucun droit sur les tables du service, et le serveur revérifie chaque opération.</li>
-      </ul>
-      <p class="pied-tiroir">Salas, version {{VERSION}}</p>
+      <p class="pied-tiroir">Le mot de passe n'est jamais enregistré par l'appli.<br>Salas, version {{VERSION}}</p>
     </div>
   </dialog>
 

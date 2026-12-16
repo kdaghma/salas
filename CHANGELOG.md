@@ -3,6 +3,37 @@
 Chaque modification ajoute une entrée **en haut** de ce fichier, avec ce qui change pour la
 personne qui utilise l'appli, puis les fichiers touchés.
 
+## 0.10.1 · 16/12/2026 · Accueil : le serveur prend la commande à la table, panneau « Sécurité » retiré
+
+**Ce que voit la personne qui ouvre le site**
+- **Le panneau « Ce qui protège le service » est retiré**, ainsi que le lien « Sécurité » de la
+  barre du haut. La sécurité reste décrite dans [docs/SECURITE.md](docs/SECURITE.md), pour l'équipe.
+  La version (« Salas, version … ») passe au bas du tiroir de connexion.
+- **L'animation du serveur raconte enfin la prise de commande** : le serveur porte maintenant un
+  casque (arceau, écouteurs et micro bleus). Il entre dans la salle et marche jusqu'à la table 12
+  (« Serveur A · vers la table 12 »), s'arrête à côté des clients (« Table 12 · prise de
+  commande »), puis dicte la commande dans son casque : les ondes de voix partent de lui (et non
+  plus du centre de la table). La commande est reçue, l'allergie citée est à confirmer, puis elle
+  part au bar et en cuisine. Il marche avec un léger balancement et ne porte le plateau qu'une fois
+  passé au bar (avant, il l'avait déjà en main au départ).
+- Le moniteur ajoute la ligne « Serveur A · arrive à la table 12 · Sur place », et Salas « écoute le
+  casque du serveur A ». Le texte du chapitre 1 décrit ce trajet.
+- Correction : en faisant défiler vite, les lignes du moniteur se mélangeaient (« allergie à
+  confirmer » s'affichait après « plateau pris »). Elles passent maintenant par une file commune et
+  gardent l'ordre du service.
+
+**Sécurité** : rien de nouveau n'est exposé ; une page qui n'affiche pas la liste de ses défenses
+ne donne pas de carte à un attaquant. Toujours aucun style ni texte injecté (`textContent`), CSP
+inchangée.
+
+**Tests** : 58 + 16 réussis. Le test du trajet vérifie en plus que le serveur se rapproche de la
+table 12 avant de dicter, qu'il ne dicte jamais en marchant et qu'il ne porte le plateau qu'après le
+bar ; le test des étiquettes et celui du moniteur suivent les nouveaux jalons.
+
+**Fichiers** : `login.html`, `login.js`, `login.css`, `histoire.js`, `hud.js`, `scene3d.js`,
+`tests/test.mjs`, `package.json`, `package-lock.json`, `README.md`, `docs/INTERFACE.md`,
+`docs/ARCHITECTURE.md`, `docs/MAINTENANCE.md`, `docs/SECURITE.md`, `docs/CONNEXION.md`.
+
 ## 0.10.0 · 15/12/2026 · Nouvel accueil « page produit » et connexion dans un tiroir
 
 **Ce que voit la personne qui ouvre le site** (voir [docs/INTERFACE.md](docs/INTERFACE.md) et

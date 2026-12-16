@@ -63,7 +63,7 @@ plus** : le serveur réapplique `logique.js` avant d'écrire. Détail : [CARNET.
 | `public/carte-exemple.csv` | Carte de 20 produits pour tester |
 | `tests/test.mjs` | Tests automatiques (règles, droits, serveur, attaques, synchro) |
 | `tests/sql.mjs` | Tests de la base sur PGlite, dont deux téléphones de bout en bout |
-| `vite.config.js` | Compilation des trois pages (`index`, `login`, `admin`) vers `dist/` ; remplace `{{VERSION}}` (version affichée dans le panneau « Sécurité » de l'accueil) par la version de `package.json` |
+| `vite.config.js` | Compilation des trois pages (`index`, `login`, `admin`) vers `dist/` ; remplace `{{VERSION}}` (version affichée au bas du tiroir de connexion) par la version de `package.json` |
 | `vercel.json` | Compilation, région (Paris), en-têtes de sécurité HTTP (CSP, anti-iframe…) |
 | `.vercelignore` | Fichiers jamais publiés (docs, tests, `.md`, `.env`, `supabase`) |
 

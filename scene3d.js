@@ -1,6 +1,6 @@
 // La maquette 3D de la page d'accueil (Three.js) : un plan de salle sur fond noir avec le bar, la
-// cuisine, cinq tables, un réseau de lignes qui les relie, des flux lumineux, un serveur qui
-// apporte le plateau, et des étiquettes d'état.
+// cuisine, cinq tables, un réseau de lignes qui les relie, des flux lumineux, un serveur avec un
+// casque qui va prendre la commande à la table 12 puis apporte le plateau, et des étiquettes d'état.
 //
 // Ce fichier ne fait que DESSINER : quoi montrer à chaque instant vient de histoire.js (une seule
 // progression p, tirée du défilement ou de la démo). Il est chargé à la demande par login.js
@@ -11,7 +11,7 @@
 // sont dessinées dans des textures. Si WebGL manque, creerScene() échoue et la page se passe de 3D.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, FogExp2, AmbientLight, DirectionalLight, Group, Mesh,
-  BoxGeometry, CylinderGeometry, RingGeometry, PlaneGeometry, SphereGeometry, BufferGeometry,
+  BoxGeometry, CylinderGeometry, TorusGeometry, RingGeometry, PlaneGeometry, SphereGeometry, BufferGeometry,
   Float32BufferAttribute, BufferAttribute, EdgesGeometry, LineSegments, Line, LineLoop, LineBasicMaterial, LineDashedMaterial,
   MeshStandardMaterial, MeshBasicMaterial, Points, PointsMaterial, Sprite, SpriteMaterial, CanvasTexture,
   SRGBColorSpace, AdditiveBlending, DoubleSide, InstancedMesh, Object3D, Vector3, TubeGeometry, CatmullRomCurve3, MathUtils,
@@ -249,12 +249,11 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   const lignesReseau = [RESEAU.tronc, ...RESEAU.alimentations, ...RESEAU.branches];
   elements.add(new LineSegments(segmentsDe(lignesReseau, 0.035), new LineBasicMaterial({ color: BLANC, transparent: true, opacity: 0.28, depthWrite: false })));
 
-  // ---- Ondes de voix autour de la table 12 ----
+  // ---- Ondes de voix autour du serveur pendant qu'il dicte sa commande ----
   const t12 = MONDE.tables.find((t) => t.id === "12");
   const ondes = [0, 1, 2].map(() => {
     const m = new Mesh(new RingGeometry(0.97, 1, 72), new MeshBasicMaterial({ color: BLEU, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
     m.rotation.x = -Math.PI / 2;
-    m.position.set(t12.x, 0.05, t12.z);
     elements.add(m);
     return m;
   });
@@ -287,7 +286,14 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   tete.position.y = 0.46;
   const plateau = new Mesh(new CylinderGeometry(0.36, 0.36, 0.035, 32), new MeshStandardMaterial({ color: BLEU, emissive: BLEU, emissiveIntensity: 0.5, roughness: 0.4 }));
   plateau.position.set(0, 0.22, 0.32);
-  silhouette.add(corps, tete, plateau);
+  // Le casque : serre-tête, deux écouteurs et un micro, en bleu pour qu'on le voie
+  const matiereCasque = new MeshStandardMaterial({ color: BLEU, emissive: BLEU, emissiveIntensity: 0.7, roughness: 0.4 });
+  const serreTete = new Mesh(new TorusGeometry(0.165, 0.02, 8, 24, Math.PI), matiereCasque);
+  serreTete.position.y = 0.46;
+  const ecouteurs = [-0.165, 0.165].map((x) => { const e = new Mesh(new CylinderGeometry(0.06, 0.06, 0.05, 14), matiereCasque); e.rotation.z = Math.PI / 2; e.position.set(x, 0.46, 0); return e; });
+  const micro = new Mesh(new SphereGeometry(0.03, 10, 8), matiereCasque);
+  micro.position.set(0.1, 0.4, 0.14);
+  silhouette.add(corps, tete, plateau, serreTete, ...ecouteurs, micro);
   const halo = new Mesh(new RingGeometry(0.42, 0.47, 48), new MeshBasicMaterial({ color: BLEU, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = -0.27;
@@ -501,17 +507,22 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
     anneau.material.color.set(servi ? VERT : actif ? BLEU : BLANC);
     anneau.material.opacity = servi ? 0.9 : actif ? 0.7 : 0.3;
 
-    // Ondes de voix : trois anneaux qui s'élargissent depuis la table 12 pendant la dictée
-    const voix = lisser((p - JALONS.voix) / 0.03) * (1 - lisser((p - JALONS.envoye) / 0.03));
+    // Le serveur (calculé d'abord : les ondes de voix partent de lui)
+    const sv = serveur(p);
+
+    // Ondes de voix : trois anneaux qui s'élargissent autour du serveur pendant qu'il dicte
+    // sa commande dans son casque, à la table 12
+    const voix = lisser((p - JALONS.voix) / 0.015) * (1 - lisser((p - JALONS.ordre) / 0.02));
     ondes.forEach((o, i) => {
       const s = animer ? ((temps * 0.45 + i / 3) % 1) : 0.3 + i * 0.25;
-      o.scale.setScalar(1 + s * 4);
+      o.position.set(sv.x, 0.05, sv.z);
+      o.scale.setScalar(0.5 + s * 2.5);
       o.material.opacity = voix * (1 - s) * 0.7;
     });
 
-    // Le serveur
-    const sv = serveur(p);
-    silhouette.position.set(sv.x, 0.31, sv.z);
+    // Petit balancement quand il marche (entrée en salle, puis trajet du plateau)
+    const pas = animer && (sv.marche || sv.enRoute) ? 0.025 * Math.abs(Math.sin(temps * 9)) : 0;
+    silhouette.position.set(sv.x, 0.31 + pas, sv.z);
     plateau.visible = sv.porte;
     halo.material.opacity = (sv.alerte || sv.enRoute) ? 0.5 + (animer ? 0.4 * Math.sin(temps * 6) : 0.2) : 0;
     etiquetteServeur.sprite.position.set(sv.x, 1.15, sv.z);

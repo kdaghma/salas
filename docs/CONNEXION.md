@@ -219,4 +219,4 @@ Le détail est dans [SECURITE.md](SECURITE.md), section « Page de connexion ».
 | Toujours renvoyé sur la même page | Une session est ouverte : `login.html?sortie` pour changer de compte |
 | Tester sur le PC | `npx vercel dev`, puis `http://localhost:3000/login.html` (`npm run dev` ne sert pas `/api/config`) |
 | Pas de maquette 3D | Normal sans WebGL (ou si le téléphone économise la batterie) : le reste de la page marche |
-| Badge « v0.10.0 » faux | Il vient de `package.json` : changer la version là, puis `npm run build` |
+| Version fausse au bas du tiroir | Il vient de `package.json` : changer la version là, puis `npm run build` |

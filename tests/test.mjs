@@ -792,7 +792,7 @@ await test("récit : la caméra est continue (aucun saut), reste dans des bornes
   assert.deepEqual(R.poseCamera(9), R.poseCamera(1));
 });
 
-await test("récit : le serveur reste dans la salle, n'avance que vers la table, ne porte le plateau qu'après l'avoir pris", () => {
+await test("récit : le serveur va prendre la commande à la table, reste dans la salle, ne porte le plateau qu'après l'avoir pris", () => {
   const { demiLargeur, demiProfondeur, rayonTable } = R.MONDE;
   let avant = 0;
   for (let i = 0; i <= 1000; i++) {
@@ -801,10 +801,18 @@ await test("récit : le serveur reste dans la salle, n'avance que vers la table,
     assert.ok(Math.abs(s.x) <= demiLargeur && Math.abs(s.z) <= demiProfondeur, `dans la salle à ${p}`);
     assert.ok(s.u >= avant && s.u <= 1, "le trajet avance, il ne recule jamais");
     avant = s.u;
-    assert.equal(s.porte, p >= R.JALONS.plateau);
+    assert.equal(s.porte, p >= R.JALONS.plateau && s.u >= R.PRISE, `plateau en main seulement après le bar à ${p}`);
+    assert.equal(s.parle, p >= R.JALONS.voix && p < R.JALONS.ordre, "il dicte seulement une fois à la table");
+    assert.ok(!(s.parle && s.marche), "il ne dicte pas en marchant : il est devant le client");
     assert.ok(!(s.alerte && s.enRoute), "pas d'alerte et de route en même temps");
   }
+  assert.ok(R.PRISE > 0 && R.PRISE < 1, "le plateau est pris en chemin, au bar");
   assert.equal(R.serveur(R.JALONS.plateau - 0.01).u, 0, "il attend l'alerte avant de partir");
+  assert.ok(R.serveur(0).marche, "au début, il marche vers la table 12");
+  const aLaTable = R.serveur(R.JALONS.voix);
+  const depart = R.serveur(0);
+  assert.ok(Math.hypot(aLaTable.x - R.table12.x, aLaTable.z - R.table12.z) < Math.hypot(depart.x - R.table12.x, depart.z - R.table12.z), "il s'est rapproché de la table 12 pour prendre la commande");
+  assert.ok(Math.hypot(aLaTable.x - R.table12.x, aLaTable.z - R.table12.z) < rayonTable + 1.2, "il est à côté de la table quand il dicte");
   const arrivee = R.serveur(1);
   assert.ok(Math.hypot(arrivee.x - R.table12.x, arrivee.z - (R.table12.z - rayonTable - 0.2)) < 1e-6, "il s'arrête devant la table 12");
   for (const route of [...Object.values(R.ROUTES), R.RESEAU.tronc, ...R.RESEAU.alimentations, ...R.RESEAU.branches]) {
@@ -827,7 +835,10 @@ await test("récit : étiquettes de la scène en liste fermée (tons connus, tex
       assert.ok(!/[<>&"`]/.test(v.texte), "aucun caractère HTML dans une étiquette");
     }
   }
-  assert.deepEqual(R.etiquettes(0).t12, { texte: "Table 12 · à l'écoute", ton: "neutre" });
+  assert.deepEqual(R.etiquettes(0).t12, { texte: "Serveur A · vers la table 12", ton: "neutre" });
+  assert.equal(R.etiquettes(R.JALONS.arrive).t12.texte, "Table 12 · prise de commande");
+  assert.deepEqual(R.etiquettes(R.JALONS.voix).t12, { texte: "Table 12 · commande vocale", ton: "actif" });
+  assert.deepEqual(R.etiquettes(R.JALONS.ordre).t12, { texte: "Table 12 · allergie à confirmer", ton: "alerte" }, "l'allergie citée attend une confirmation");
   assert.deepEqual(R.etiquettes(1).t12, { texte: "Table 12 · servie", ton: "valide" });
   assert.equal(R.etiquettes(0.5).bar.texte, "Bar · prêt");
   assert.equal(R.etiquettes(0.5).cuisine.texte, "Cuisine · 2 entrecôtes");
@@ -836,7 +847,7 @@ await test("récit : étiquettes de la scène en liste fermée (tons connus, tex
   assert.equal(R.etiquettes(0.9).sans, null, "« sans Salas » disparaît avant la fin");
   assert.equal(R.etiquettes(1).avec, null);
   assert.doesNotThrow(() => R.etiquettes(NaN));
-  assert.equal(R.etiquettes(-5).t12.texte, "Table 12 · à l'écoute");
+  assert.equal(R.etiquettes(-5).t12.texte, "Serveur A · vers la table 12");
 });
 
 await test("moniteur : heure locale, texte coupé par caractère entier, scénario sur les jalons de la scène, aucun HTML", () => {
@@ -888,12 +899,15 @@ await test("moniteur : le journal suit le récit (rejoué si on remonte, sans re
     assert.equal(journal.enfants.length, M.DEMARRAGE.length, "le moniteur démarre avec ses lignes de démarrage");
     hud.definirProgression(0);
     assert.equal(journal.enfants.length, M.DEMARRAGE.length, "au repos, rien ne se répète");
-    hud.definirProgression(0.03);
+    hud.definirProgression(0.07);
+    assert.equal(texte.textContent, "", "il arrive à la table : le client parle, le serveur ne dicte pas encore");
+    assert.match(lignes().at(-1), /^12:00:00 Serveur A · arrive à la table 12 Sur place$/);
+    hud.definirProgression(0.09);
     assert.equal(texte.textContent, phrase);
     assert.equal(invite.textContent, "Serveur");
-    assert.match(lignes().at(-1), /^12:00:00 Salas · écoute le serveur A En ligne$/);
-    hud.definirProgression(0.03);
-    assert.equal(journal.enfants.length, M.DEMARRAGE.length + 1, "un événement n'est joué qu'une fois");
+    assert.match(lignes().at(-1), /^12:00:00 Salas · écoute le casque du serveur A En ligne$/);
+    hud.definirProgression(0.09);
+    assert.equal(journal.enfants.length, M.DEMARRAGE.length + 2, "un événement n'est joué qu'une fois");
     hud.definirProgression(0.7);
     assert.equal(invite.textContent, "Salas", "l'oreillette répond");
     assert.equal(texte.textContent, "12, prête en cuisine.");
@@ -911,7 +925,7 @@ await test("moniteur : le journal suit le récit (rejoué si on remonte, sans re
     assert.equal(texte.textContent, "", "on remonte tout en haut : tout est remis à zéro");
     assert.equal(invite.textContent, "");
     assert.equal(journal.enfants.length, M.DEMARRAGE.length);
-    hud.definirProgression(0.03);
+    hud.definirProgression(0.09);
     assert.equal(texte.textContent, phrase, "et le récit se rejoue");
     hud.arreter();
   } finally {

@@ -26,8 +26,9 @@ Ce que fait cette version :
   serveur réapplique les règles avant d'écrire (il fait foi). **Mode hors ligne** : les actions
   attendent et partent au retour du réseau. « Plat prêt » n'est dit **qu'au serveur de la table**.
   Voir [docs/CARNET.md](docs/CARNET.md).
-- **Accueil et connexion par compte** (`login.html`, refondus en 0.10.0) : une vitrine « salle de
-  contrôle » (maquette 3D de la salle, moniteur vocal simulé, trois chapitres au défilement, **mode
+- **Accueil et connexion par compte** (`login.html`, refondus en 0.10.0) : une page produit
+  sombre (maquette 3D de la salle où le serveur, casque sur la tête, va prendre la commande à la
+  table puis apporte le plateau ; moniteur vocal simulé, trois chapitres au défilement, **mode
   démo** sans compte), puis la connexion dans un tiroir : e-mail et mot de passe (Supabase) et
   redirection selon le rôle (`admin` vers l'espace responsable, `serveur`, `barman` et `cuisine`
   vers la caisse). « Mot de passe oublié » par e-mail, messages d'erreur clairs, déjà connecté =

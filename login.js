@@ -166,7 +166,7 @@ async function chargerScene(histoire) {
 }
 
 // ===================================================================
-// Tiroirs (dialogues natifs) : connexion et sécurité
+// Tiroir (dialogue natif) : la connexion
 // ===================================================================
 
 function creerTiroir(dialogue) {
@@ -351,12 +351,10 @@ function installerVoir() {
 async function demarrer() {
   installerVoir();
   const tiroir = creerTiroir($("tiroir"));
-  const securite = creerTiroir($("securite"));
   let demo = null; // la démo (créée plus bas) : se connecter l'arrête
   const ouvrirConnexion = () => { demo?.arreter(); tiroir.ouvrir(); };
   $("ouvrir-tiroir").addEventListener("click", ouvrirConnexion);
   for (const b of document.querySelectorAll("[data-ouvrir='tiroir']")) b.addEventListener("click", ouvrirConnexion);
-  $("ouvrir-securite").addEventListener("click", securite.ouvrir);
   $("formulaire").addEventListener("submit", seConnecter);
   $("nouveau").addEventListener("submit", enregistrerNouveau);
   $("oublie").addEventListener("click", motDePasseOublie);

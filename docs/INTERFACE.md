@@ -78,8 +78,9 @@ police, ni image, ni nom. Une première direction « télémétrie orange » a �
 **Accueil et connexion** (`login.html`, 0.10.0, JavaScript simple sans React ; détail dans
 [CONNEXION.md](CONNEXION.md)) :
 - *Barre du haut* (verre sombre) : monogramme, « Salas » et, dessous, le nom du chapitre en cours
-  (`#nav-section`, mis à jour par `login.js`), liens Architecture / Sécurité / Démo, pilule bleue
-  « Accès équipe ». La version (`package.json`) est au bas du panneau « Sécurité ».
+  (`#nav-section`, mis à jour par `login.js`), liens Architecture / Démo, pilule bleue « Accès équipe ».
+  La version (`package.json`) est au bas du tiroir de connexion. (Le panneau « Sécurité » a été
+  retiré en 0.10.1 : la sécurité est documentée pour l'équipe, pas affichée aux clients.)
 - *Fond* : la maquette 3D (`scene3d.js`, Three.js) sur le noir : la salle (bar, cuisine et passe,
   tables 03, 07, 09, 12, 14), lignes de liaison et flux lumineux, brouillard, poussière, léger effet de profondeur à la souris (au gyroscope sur Android).
 - *Colonne de gauche* : le moniteur « Sala Voice & Flux » marqué **SIMULATION** (onde vocale,
@@ -88,8 +89,11 @@ police, ni image, ni nom. Une première direction « télémétrie orange » a �
   et « Accès équipe ». Sur téléphone, tout s'empile : moniteur, fenêtre 3D, texte.
 - *Le défilement raconte un service* en trois chapitres (un seul nombre, la progression p de 0 à 1,
   pilote la 3D, le moniteur et le rail) :
-  1. **Commande vocale** : le serveur dicte « Table 12, deux entrecôtes saignantes… », l'allergie
-     est à confirmer ;
+  1. **Commande vocale** : le serveur, casque sur la tête, entre dans la salle et marche jusqu'à la
+     table 12 (« Serveur A · vers la table 12 »), écoute le client (« prise de commande »), puis
+     dicte dans son casque « Table 12, deux entrecôtes saignantes… » : des ondes bleues partent de
+     lui. La commande est reçue, l'allergie citée est à confirmer, puis tout part au bar et en
+     cuisine. Il ne porte rien tant qu'il n'est pas passé prendre le plateau ;
   2. **Bar et cuisine synchronisés** : la caméra zoome sur la passe, les bons partent, « Prêt » passe
      en bleu ;
   3. **Un seul trajet** : « 12, prête en cuisine » dans l'oreillette, le serveur prend le plateau
@@ -99,8 +103,7 @@ police, ni image, ni nom. Une première direction « télémétrie orange » a �
   « Accès équipe ».
 - *Tiroir de connexion* (en verre ; feuille du bas sur téléphone, carte au centre sur ordinateur) : « Bon
   service. », e-mail, mot de passe avec « Afficher », bouton bleu « Se connecter » (roue et
-  « Connexion sécurisée… » pendant l'appel), « Mot de passe oublié ? ». Le panneau « Sécurité »
-  (lien du haut) donne six faits vérifiables dans le code.
+  « Connexion sécurisée… » pendant l'appel), « Mot de passe oublié ? », et au bas « Salas, version … ».
 - *Écran « Reconnexion… »* pendant la vérification d'une session déjà ouverte ; sur un téléphone déjà
   utilisé pour se connecter, le tiroir s'ouvre tout seul.
 - *Sans WebGL* (vieux téléphone, accélération coupée) : pas de 3D, tout le reste marche, et Three.js
@@ -237,7 +240,7 @@ tout seul ; **ne jamais utiliser `dangerouslySetInnerHTML`** ni la propriété `
 | Salle, Bar, Cuisine, Carte | `src/composants/Pages.jsx` | `Salle`, `Bons`, `Carte` |
 | les fenêtres (table, format, addition) | `src/composants/Fenetres.jsx` | `DialogueTable`, `DialogueFormat`, `DialogueAddition` |
 | l'écran de connexion de la caisse | `src/composants/Depart.jsx` | `Installation`, `Pin`, `Secours`, `NouveauPin` |
-| l'accueil : titre, textes des chapitres, mesures, tiroir de connexion, panneau Sécurité | `login.html` | `.titre`, `.chapitre`, `.mesures`, `#tiroir`, `#securite` |
+| l'accueil : titre, textes des chapitres, mesures, tiroir de connexion | `login.html` | `.titre`, `.chapitre`, `.mesures`, `#tiroir` |
 | le récit : jalons du service, caméra, trajets, étiquettes, plan de la salle | `histoire.js` | `JALONS`, `CLES_CAMERA`, `MONDE`, `ROUTES`, `SEQUENCES` |
 | le dessin 3D : couleurs, matières, brouillard, particules, étiquettes | `scene3d.js` | constantes en tête, `creerScene` |
 | le moniteur : phrases dictées, lignes du journal | `hud.js` | `EVENEMENTS`, `AMBIANCE`, `DEMARRAGE` |

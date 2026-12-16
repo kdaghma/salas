@@ -26,10 +26,11 @@ export function chapitreDe(p) {
 // Jalons : à quelle progression chaque moment du service a lieu. Les étiquettes de la scène
 // (ci-dessous) et le journal du HUD (hud.js) s'appuient sur les mêmes valeurs : ils restent d'accord.
 export const JALONS = Object.freeze({
-  ecoute: 0,         // le serveur est à l'écoute
-  voix: 0.02,        // il dicte la commande
-  ordre: 0.12,       // commande reçue, allergie à confirmer
-  envoye: 0.19,      // allergie confirmée, bons envoyés au bar et en cuisine
+  ecoute: 0,         // le serveur entre dans la salle et va vers la table 12
+  arrive: 0.06,      // il est à la table : le client commande
+  voix: 0.08,        // il dicte la commande dans son casque
+  ordre: 0.15,       // commande reçue, allergie à confirmer
+  envoye: 0.21,      // allergie confirmée, bons envoyés au bar et en cuisine
   enCours: 0.36,     // le bar et la cuisine préparent
   barPret: 0.47,     // les boissons sont prêtes
   cuisinePret: 0.55, // le plat est prêt
@@ -112,6 +113,10 @@ export function suivre(points, u) {
 const [BX, BZ] = MONDE.bar.passe;
 const [KX, KZ] = MONDE.cuisine.passe;
 const bordT12 = [table12.x, table12.z - MONDE.rayonTable - 0.2];
+// Le serveur entre par le bas de la salle, va à la table 12 (son poste pendant que la commande part), puis
+// fait un seul trajet : le bar, la passe, retour à la table avec le plateau
+const ENTREE = [-1.6, 5.6];
+const POSTE = [-0.95, 0.65]; // debout à côté de la table 12, face aux clients
 const sens = (points) => [...points].reverse();
 
 // Le réseau qui relie le bar, la cuisine et chaque table : un couloir principal et des branches
@@ -129,21 +134,41 @@ export const ROUTES = Object.freeze({
   depuisCuisine: sens([bordT12, [table12.x, TRONC], [KX, TRONC], [KX, KZ]]),
   depuisBar: sens([bordT12, [table12.x, TRONC], [BX, TRONC], [BX, BZ]]),
   // Le trajet du serveur : le bar, la passe, puis la table, en un seul passage
-  serveur: arrondir([[BX, BZ], [KX, KZ], [-0.4, -2.6], [0.2, -1.4], bordT12]),
+  arrivee: [ENTREE, POSTE],
+  serveur: arrondir([POSTE, [BX, BZ], [KX, KZ], [-0.4, -2.6], [0.2, -1.4], bordT12]),
   // Sans coordination : le bar, la table, le bar, la cuisine, la table (écartés pour rester lisibles)
   ancien: [[BX, BZ], [BX, -3.4], [0.8, -3.4], [0.8, bordT12[1]], [0.8, -3.2], [-3.2, -3.2], [-3.2, BZ],
     [KX - 0.2, KZ], [KX - 0.2, -3.0], [0.0, -3.0], [0.0, bordT12[1]]],
 });
 
-// Le serveur : où il est, et ce qu'il fait
+// Fraction du trajet à laquelle le serveur arrive au bar et prend le plateau (avant, il ne porte rien) :
+// le point du trajet arrondi le plus proche de la passe du bar
+export const PRISE = (() => {
+  const r = ROUTES.serveur;
+  let indice = 0;
+  r.forEach(([x, z], i) => { if (Math.hypot(x - BX, z - BZ) < Math.hypot(r[indice][0] - BX, r[indice][1] - BZ)) indice = i; });
+  return longueur(r.slice(0, indice + 1)) / longueur(r);
+})();
+
+// Le serveur : où il est, et ce qu'il fait. Il marche jusqu'à la table (0 → arrive), y reste pendant la
+// commande, puis part chercher le plateau quand l'alerte l'appelle.
 export function serveur(p) {
-  const u = lisser((p - JALONS.plateau) / (JALONS.servi - JALONS.plateau));
-  const [x, z] = suivre(ROUTES.serveur, u);
+  const x = limiter(p);
+  const u = lisser((x - JALONS.plateau) / (JALONS.servi - JALONS.plateau));
+  let pos;
+  if (x < JALONS.plateau) {
+    const m = lisser(x / JALONS.arrive);
+    pos = [melange(ENTREE[0], POSTE[0], m), melange(ENTREE[1], POSTE[1], m)];
+  } else {
+    pos = suivre(ROUTES.serveur, u);
+  }
   return {
-    x, z, u,
-    alerte: p >= JALONS.alerte && p < JALONS.plateau,
-    enRoute: p >= JALONS.plateau && p < JALONS.servi,
-    porte: p >= JALONS.plateau,
+    x: pos[0], z: pos[1], u,
+    marche: x < JALONS.arrive,                          // il rejoint la table
+    parle: x >= JALONS.voix && x < JALONS.ordre,        // il dicte la commande dans son casque
+    alerte: x >= JALONS.alerte && x < JALONS.plateau,
+    enRoute: x >= JALONS.plateau && x < JALONS.servi,
+    porte: x >= JALONS.plateau && u >= PRISE,
   };
 }
 
@@ -155,13 +180,14 @@ export function serveur(p) {
 // Tons : neutre (en attente), actif (bleu : en cours ou prêt), alerte (orange : à confirmer), valide (vert : terminé).
 const SEQUENCES = Object.freeze({
   t12: [
-    [JALONS.ecoute, "Table 12 · à l'écoute", "neutre"],
+    [JALONS.ecoute, "Serveur A · vers la table 12", "neutre"],
+    [JALONS.arrive, "Table 12 · prise de commande", "neutre"],
     [JALONS.voix, "Table 12 · commande vocale", "actif"],
     [JALONS.ordre, "Table 12 · allergie à confirmer", "alerte"],
     [JALONS.envoye, "Table 12 · commande envoyée", "actif"],
     [JALONS.enCours, "Table 12 · en préparation", "neutre"],
     [JALONS.cuisinePret, "Table 12 · plat prêt", "actif"],
-    [JALONS.plateau, "Table 12 · en route", "neutre"],
+    [JALONS.plateau, "Table 12 · plateau en route", "neutre"],
     [JALONS.servi, "Table 12 · servie", "valide"],
   ],
   bar: [

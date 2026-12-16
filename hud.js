@@ -15,8 +15,9 @@ const GENRES = Object.freeze({ ok: "ok", pret: "pret", cours: "cours", alerte: "
 
 // Ce qui se passe à chaque jalon : une phrase dite ou entendue, et des lignes de journal
 export const EVENEMENTS = Object.freeze([
+  { p: JALONS.arrive, lignes: [{ id: "Serveur A", message: "arrive à la table 12", statut: "Sur place", genre: "ok" }] },
   { p: JALONS.voix, voix: { sens: ">", texte: "Table 12 : deux entrecôtes saignantes, deux cafés. Allergie arachide.", vitesse: 38 },
-    lignes: [{ id: "Salas", message: "écoute le serveur A", statut: "En ligne", genre: "cours" }] },
+    lignes: [{ id: "Salas", message: "écoute le casque du serveur A", statut: "En ligne", genre: "cours" }] },
   { p: JALONS.ordre, lignes: [
     { id: "Table 12", message: "commande vocale", statut: "Reçue", genre: "ok" },
     { id: "Table 12", message: "allergie arachide", statut: "À confirmer", genre: "alerte" },
@@ -88,6 +89,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
   let hauteur = 0;
   let dpr = 1;
   let arrete = false;
+  let finFile = 0;            // moment (ms) où la dernière ligne prévue du journal s'affiche
 
   // ---- Journal ----
   function ajouterLigne({ id, message, statut, genre }) {
@@ -120,14 +122,19 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
     pas();
   }
 
-  // Joue un événement : la phrase, puis les lignes l'une après l'autre
+  // Joue un événement : la phrase, puis les lignes l'une après l'autre. Les lignes passent par une
+  // file commune : si un défilement rapide joue plusieurs événements d'un coup, elles gardent
+  // l'ordre du récit au lieu de se mélanger.
   function jouer(ev) {
     if (ev.voix) dire(ev.voix);
     const moi = sequence;
-    ev.lignes.forEach((ligne, i) => {
-      if (!animer || i === 0) { ajouterLigne(ligne); return; }
-      setTimeout(() => { if (moi === sequence && !arrete) ajouterLigne(ligne); }, i * 520);
-    });
+    for (const ligne of ev.lignes) {
+      if (!animer) { ajouterLigne(ligne); continue; }
+      const quand = Math.max(Date.now(), finFile + 420);
+      finFile = quand;
+      if (quand <= Date.now()) { ajouterLigne(ligne); continue; }
+      setTimeout(() => { if (moi === sequence && !arrete) ajouterLigne(ligne); }, quand - Date.now());
+    }
   }
 
   // Lignes de démarrage, l'une après l'autre ; elles s'arrêtent si un vrai événement arrive avant
@@ -141,6 +148,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
 
   function remettreAZero() {
     sequence += 1;
+    finFile = 0;
     parole += 1;
     voixActive = false;
     vus.clear();
@@ -152,7 +160,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
   }
 
   function definirProgression(p) {
-    if (p < JALONS.voix * 0.5 && vus.size) remettreAZero();
+    if (p < JALONS.arrive * 0.5 && vus.size) remettreAZero();
     EVENEMENTS.forEach((ev, i) => {
       if (p >= ev.p && !vus.has(i)) { vus.add(i); jouer(ev); }
       else if (p < ev.p - 0.015 && vus.has(i)) vus.delete(i); // un peu de marge : pas de rebond au bord
