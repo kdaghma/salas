@@ -34,7 +34,8 @@ plus** : le serveur réapplique `logique.js` avant d'écrire. Détail : [CARNET.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | Page vide où React affiche l'appli (`<div id="racine">`) |
-| `login.html`, `login.css`, `login.js` | Accueil de Salas et connexion par compte (e-mail + mot de passe) : présentation en trois chapitres, démo, tiroir de connexion. JavaScript simple, sans React. Voir [CONNEXION.md](CONNEXION.md) |
+| `login.html`, `login.css`, `login.js` | Accueil de Salas et connexion par compte (e-mail + mot de passe) : présentation en trois chapitres, démo, puis la suite de la page (problème, solution, étapes animées, avantages, offre et formulaire d'essai), tiroir de connexion. JavaScript simple, sans React. Voir [CONNEXION.md](CONNEXION.md) |
+| `contact.js` | Règles du formulaire d'essai gratuit (`verifierDemande`, `estUnRobot`), communes à la page et à `api/contact.js`. Pur, donc testé |
 | `histoire.js` | Le récit de l'accueil : jalons du service, caméra, trajets, étiquettes. Pur (ni DOM ni Three.js), donc testé |
 | `hud.js` | Le moniteur « Sala Voice & Flux » de l'accueil : onde, transcription, journal. **Simulé** : ni micro, ni réseau |
 | `scene3d.js` | La maquette 3D (Three.js), chargée à la demande par `login.js` (`import()`), jamais par la caisse |
@@ -57,9 +58,11 @@ plus** : le serveur réapplique `logique.js` avant d'écrire. Détail : [CARNET.
 | `api/comprendre.js` | Fonction serveur : texte → actions JSON (Mistral Small) + filtrage de la réponse (`nettoyer`) |
 | `api/carnet.js` | Fonction serveur : le carnet commun (lire, agir, nouveau service) |
 | `api/config.js` | Fonction serveur : adresse Supabase + clé **publique** pour la page de connexion (`configPublique`) |
+| `api/contact.js` | Fonction serveur publique : reçoit une demande d'essai, réapplique `contact.js` et l'ajoute à la table `demandes_essai` (clé secrète, droit d'ajout seulement) |
 | `api/_carnet.js` | Le « directeur » : contrôle des opérations reçues (`operationPropre`), application des règles, écriture avec nouvel essai en cas de conflit, appels à Supabase |
 | `api/_commun.js` | Code d'accès, clé, limite de débit, taille des requêtes, erreurs génériques. Le `_` empêche Vercel d'en faire une adresse publique |
-| `supabase/schema.sql` | Tables, vues, fonctions et sécurité de la base (à lancer une fois dans Supabase) |
+| `supabase/migrations/` | Tables, vues, fonctions et sécurité de la base, une migration par changement (envoyées par `npx supabase db push --remote`) |
+| `supabase/config.jsonc` | Réglages du projet Supabase gardés dans le code : connexion (inscriptions fermées, mot de passe de 8 caractères, adresses de retour), aucun accès automatique aux nouvelles tables |
 | `public/carte-exemple.csv` | Carte de 20 produits pour tester |
 | `tests/test.mjs` | Tests automatiques (règles, droits, serveur, attaques, synchro) |
 | `tests/sql.mjs` | Tests de la base sur PGlite, dont deux téléphones de bout en bout |

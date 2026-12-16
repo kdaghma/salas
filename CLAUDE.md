@@ -34,6 +34,11 @@ force brute, CSRF, fuite d'informations, etc.). À chaque modification :
 - carnet commun : la clé secrète Supabase ne quitte jamais Vercel ; toute opération reçue passe
   par `operationPropre` ; toute table SQL a la RLS activée et ses droits retirés aux clés
   publiques ; le canal temps réel ne transporte jamais de donnée ;
+- base Supabase : un changement de table = une **nouvelle** migration (`npx supabase migration
+  new`), jamais la modification d'une migration envoyée ; aucun accès automatique aux nouvelles
+  tables, les droits de `service_role` sont donnés explicitement ; rien n'est envoyé au projet en
+  ligne (`db push`, `config push`) sans l'accord du directeur, après un `--dry-run` / `config diff` ;
+  aucun secret dans `supabase/config.jsonc` ni dans un fichier suivi par git (`.env.local` ignoré) ;
 - page de connexion : le navigateur n’utilise que la clé publique (`/api/config`, `configPublique`) ;
   le mot de passe n’est jamais gardé (seule la session de `auth.js`) ; redirections vers la liste
   fixe `PAGES` ; `profils` reste en lecture seule pour `authenticated` (chacun sa ligne), aucun

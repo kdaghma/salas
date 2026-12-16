@@ -31,11 +31,16 @@
     </a>
 
     <nav class="liens" aria-label="Présentation">
-      <a href="#chapitre-2">Architecture</a>
+      <a href="#etapes">Fonctionnement</a>
+      <a href="#avantages">Avantages</a>
       <button type="button" class="lancer-demo">Démo</button>
+      <a href="#essai">Essai gratuit</a>
     </nav>
 
-    <button class="pilule" id="ouvrir-tiroir" type="button" aria-haspopup="dialog">Accès équipe</button>
+    <div class="barre-actions">
+      <a class="essai-court" href="#essai">Essai gratuit</a>
+      <button class="pilule" id="ouvrir-tiroir" type="button" aria-haspopup="dialog">Accès équipe</button>
+    </div>
   </header>
 
   <main>
@@ -102,6 +107,270 @@
           </div>
         </div>
       </section>
+    </div>
+
+    <!-- ======= La suite : une lecture classique sur fond noir, qui recouvre la maquette 3D =======
+         Chaque section porte dans data-section le nom affiché dans la barre du haut (login.js).
+         Aucun chiffre de performance : seulement ce que l'appli fait vraiment (docs/INTERFACE.md). -->
+    <div class="suite" id="suite">
+
+      <section class="bloc" id="probleme" data-section="Le problème" aria-labelledby="titre-probleme">
+        <p class="surtitre-bloc revele">Le problème</p>
+        <h2 class="revele" id="titre-probleme">En plein service, le serveur passe sa soirée à courir.</h2>
+        <p class="chapeau revele">Prendre la commande, la recopier, la porter au bar puis en cuisine, revenir voir si c'est prêt… Chaque aller-retour, c'est du temps en moins pour les clients.</p>
+        <ul class="grille-cartes deux">
+          <li class="carte-texte revele">
+            <h3>Des allers-retours pour rien</h3>
+            <p>On passe en cuisine voir si la 12 est prête. Elle ne l'est pas. On revient plus tard.</p>
+          </li>
+          <li class="carte-texte revele">
+            <h3>Des bons mal lus</h3>
+            <p>Une cuisson oubliée, un mot mal écrit, deux tables inversées&nbsp;: l'erreur se voit à l'assiette.</p>
+          </li>
+          <li class="carte-texte revele">
+            <h3>Des allergies qui se perdent</h3>
+            <p>Dite à la table, l'allergie doit traverser toute la salle jusqu'au chef. Un oubli peut coûter cher.</p>
+          </li>
+          <li class="carte-texte revele">
+            <h3>Des plats épuisés appris trop tard</h3>
+            <p>La cuisine n'a plus de tartare, mais la salle continue de le proposer. Le client attend pour rien.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="bloc" id="solution" data-section="La solution" aria-labelledby="titre-solution">
+        <p class="surtitre-bloc revele">La solution</p>
+        <h2 class="revele" id="titre-solution">Le serveur parle. Salas fait le reste.</h2>
+        <p class="chapeau revele">Salas est un assistant vocal pour l'équipe de salle. Le serveur dicte la commande ; Salas la comprend, applique les règles du restaurant et l'envoie au bon poste. Salle, bar et cuisine suivent le même service en direct, chacun sur son téléphone.</p>
+        <dl class="piliers revele">
+          <div><dt>À la voix</dt><dd>Les mains libres, rien à recopier.</dd></div>
+          <div><dt>Vérifié</dt><dd>Allergies et plats épuisés contrôlés avant l'envoi.</dd></div>
+          <div><dt>Partagé</dt><dd>Toute l'équipe voit le même service, au même moment.</dd></div>
+        </dl>
+      </section>
+
+      <section class="bloc" id="etapes" data-section="Étapes" aria-labelledby="titre-etapes">
+        <p class="surtitre-bloc revele">Comment ça marche</p>
+        <h2 class="revele" id="titre-etapes">Une commande, de la voix à l'assiette.</h2>
+        <!-- Chaque dessin s'anime quand l'étape arrive à l'écran (login.css, « Étapes ») ; décor seulement -->
+        <ol class="etapes">
+          <li class="etape revele">
+            <svg class="illu illu-voix" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
+              <rect class="onde-barre" x="23" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="34" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="45" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="56" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="67" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="78" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="89" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="100" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="111" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="122" y="28" width="4" height="40" rx="2"/>
+              <rect class="onde-barre" x="133" y="28" width="4" height="40" rx="2"/>
+            </svg>
+            <p class="numero">1</p>
+            <h3>Le serveur dicte</h3>
+            <p>À la table, il appuie sur le bouton de son téléphone et parle normalement&nbsp;: «&nbsp;Table 12, deux entrecôtes saignantes.&nbsp;» La réponse arrive dans son oreillette.</p>
+          </li>
+          <li class="etape revele">
+            <svg class="illu illu-comprend" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
+              <rect class="phrase" x="10" y="26" width="52" height="6" rx="3"/>
+              <rect class="phrase" x="10" y="45" width="44" height="6" rx="3"/>
+              <rect class="phrase" x="10" y="64" width="48" height="6" rx="3"/>
+              <path class="fleche" d="M64 48h12m-4-4l4 4-4 4"/>
+              <g class="puce"><rect x="82" y="13" width="72" height="20" rx="10"/><text x="118" y="26.5">Table 12</text></g>
+              <g class="puce"><rect x="82" y="38" width="72" height="20" rx="10"/><text x="118" y="51.5">2 × entrecôte</text></g>
+              <g class="puce"><rect x="82" y="63" width="72" height="20" rx="10"/><text x="118" y="76.5">saignante</text></g>
+            </svg>
+            <p class="numero">2</p>
+            <h3>Salas comprend</h3>
+            <p>La voix devient du texte, puis des actions&nbsp;: la table, les plats, les quantités, les cuissons. L'IA ne décide de rien&nbsp;: ce sont les règles du restaurant qui s'appliquent.</p>
+          </li>
+          <li class="etape revele">
+            <svg class="illu illu-verifie" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
+              <g class="alerte">
+                <rect x="22" y="10" width="116" height="26" rx="13"/>
+                <circle cx="37" cy="23" r="4"/>
+                <text x="47" y="27">Allergie&nbsp;: gluten</text>
+              </g>
+              <circle class="anneau" cx="80" cy="66" r="17"/>
+              <path class="coche" d="M72 66.5l5.5 5.5 11-12"/>
+            </svg>
+            <p class="numero">3</p>
+            <h3>Salas vérifie</h3>
+            <p>Une allergie est signalée&nbsp;? Rien ne part sans la confirmation du serveur. Un plat est épuisé&nbsp;? Salas le dit tout de suite et propose une alternative.</p>
+          </li>
+          <li class="etape revele">
+            <svg class="illu illu-envoie" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
+              <path class="chemin" d="M80 18L30 66M80 18l50 48"/>
+              <circle class="source" cx="80" cy="16" r="7"/>
+              <g class="poste"><rect x="6" y="66" width="48" height="24" rx="12"/><text x="30" y="82">Bar</text></g>
+              <g class="poste"><rect x="100" y="66" width="56" height="24" rx="12"/><text x="128" y="82">Cuisine</text></g>
+              <rect class="bon bon-bar" x="75" y="13" width="10" height="7" rx="2"/>
+              <rect class="bon bon-cuisine" x="75" y="13" width="10" height="7" rx="2"/>
+            </svg>
+            <p class="numero">4</p>
+            <h3>Le bon part au bon poste</h3>
+            <p>Les boissons s'affichent au bar, les plats en cuisine, avec la table, les cuissons et les allergies. Chaque poste ne voit que ce qui le concerne.</p>
+          </li>
+          <li class="etape revele">
+            <svg class="illu illu-previent" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
+              <circle class="onde-ronde" cx="32" cy="48" r="6"/>
+              <circle class="onde-ronde deux" cx="32" cy="48" r="6"/>
+              <g class="notif">
+                <rect x="10" y="30" width="142" height="36" rx="18"/>
+                <circle cx="32" cy="48" r="5"/>
+                <text x="46" y="52">12 · prête en cuisine</text>
+              </g>
+            </svg>
+            <p class="numero">5</p>
+            <h3>Le serveur est prévenu</h3>
+            <p>Quand c'est prêt, seul le serveur de la table l'entend&nbsp;: «&nbsp;12, prête en cuisine.&nbsp;» Il part chercher le plateau au bon moment, sans aller vérifier.</p>
+          </li>
+          <li class="etape revele">
+            <svg class="illu illu-addition" viewBox="0 0 160 96" aria-hidden="true" focusable="false">
+              <rect class="ticket" x="46" y="6" width="62" height="84" rx="8"/>
+              <rect class="ligne-ticket" x="56" y="20" width="42" height="5" rx="2.5"/>
+              <rect class="ligne-ticket" x="56" y="34" width="34" height="5" rx="2.5"/>
+              <rect class="ligne-ticket" x="56" y="48" width="38" height="5" rx="2.5"/>
+              <rect class="ligne-ticket total" x="56" y="66" width="42" height="6" rx="3"/>
+              <g class="payee"><rect x="92" y="62" width="56" height="22" rx="11"/><text x="120" y="77">Payée</text></g>
+            </svg>
+            <p class="numero">6</p>
+            <h3>L'addition, sans ressaisie</h3>
+            <p>Tout ce qui a été dicté est déjà sur l'addition. La table se ferme une fois payée, et le directeur suit le service et ses chiffres en direct.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="bloc" id="avantages" data-section="Avantages" aria-labelledby="titre-avantages">
+        <p class="surtitre-bloc revele">Ce que ça change</p>
+        <h2 class="revele" id="titre-avantages">Plus de clients servis, avec la même équipe.</h2>
+        <p class="chapeau revele">Moins de trajets et moins d'erreurs&nbsp;: chaque serveur garde du temps pour ses tables, et peut en suivre davantage.</p>
+        <div class="grille-cartes trois">
+          <article class="carte-texte revele">
+            <h3>Pour le restaurant</h3>
+            <ul class="coches">
+              <li>Plus de couverts sans agrandir l'équipe.</li>
+              <li>Moins de commandes erronées, donc moins de plats refaits.</li>
+              <li>Les allergies tracées et confirmées à chaque commande.</li>
+              <li>Le service en direct&nbsp;: chiffre d'affaires, ticket moyen, temps de préparation, ruptures.</li>
+            </ul>
+          </article>
+          <article class="carte-texte revele">
+            <h3>Pour le serveur</h3>
+            <ul class="coches">
+              <li>Les mains libres et l'attention sur le client.</li>
+              <li>Plus besoin d'aller vérifier&nbsp;: il est prévenu quand sa table est prête.</li>
+              <li>Une allergie ne repose plus sur sa seule mémoire.</li>
+              <li>Un plat épuisé&nbsp;? Il le sait tout de suite, avec une alternative à proposer.</li>
+            </ul>
+          </article>
+          <article class="carte-texte revele">
+            <h3>Pour la cuisine et le bar</h3>
+            <ul class="coches">
+              <li>Des bons clairs et complets&nbsp;: table, plats, cuissons, allergies.</li>
+              <li>Chacun ne voit que ce qui le concerne, dans l'ordre d'arrivée.</li>
+              <li>Une rupture se dit une fois&nbsp;: toute la salle arrête de vendre le plat.</li>
+              <li>Le plat est prêt&nbsp;? Le bon serveur est prévenu, personne d'autre.</li>
+            </ul>
+          </article>
+        </div>
+        <aside class="bientot revele" aria-label="En préparation">
+          <span class="etat-bientot">En préparation</span>
+          <p><strong>Le lien avec vos stocks.</strong> La cuisine et le bar sont déjà reliés à la salle. Prochaine étape&nbsp;: transmettre les ruptures directement à votre logiciel de stock.</p>
+        </aside>
+      </section>
+
+      <section class="bloc" id="essai" data-section="Essai gratuit" aria-labelledby="titre-essai">
+        <div class="offre">
+          <div class="offre-texte">
+            <p class="surtitre-bloc revele">Offre de lancement</p>
+            <h2 class="revele" id="titre-essai">Testez Salas gratuitement dans votre restaurant.</h2>
+            <p class="chapeau revele">Nous cherchons nos premiers restaurants partenaires. Pour eux, l'essai est gratuit et l'installation est offerte, à vie.</p>
+            <ul class="coches revele">
+              <li>Essai gratuit dans votre restaurant.</li>
+              <li>Installation offerte à vie pour les premiers restaurants.</li>
+              <li>Hébergé en Europe.</li>
+            </ul>
+          </div>
+
+          <!-- Formulaire : vérifié dans la page (contact.js), puis revérifié par api/contact.js et par la base -->
+          <div class="carte-formulaire revele">
+            <form id="contact" method="post" novalidate>
+              <h3>Demander un essai</h3>
+              <div class="champs-contact">
+                <div>
+                  <label for="c-restaurant">Nom du restaurant</label>
+                  <input class="champ" id="c-restaurant" name="restaurant" autocomplete="organization" maxlength="80" required>
+                </div>
+                <div>
+                  <label for="c-nom">Votre nom</label>
+                  <input class="champ" id="c-nom" name="nom" autocomplete="name" maxlength="80" required>
+                </div>
+                <div>
+                  <label for="c-email">E-mail</label>
+                  <input class="champ" id="c-email" name="email" type="email" inputmode="email" autocomplete="email"
+                         autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254" required>
+                </div>
+                <div>
+                  <label for="c-telephone">Téléphone <span class="facultatif">facultatif</span></label>
+                  <input class="champ" id="c-telephone" name="telephone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20">
+                </div>
+                <div>
+                  <label for="c-ville">Ville <span class="facultatif">facultatif</span></label>
+                  <input class="champ" id="c-ville" name="ville" autocomplete="address-level2" maxlength="80">
+                </div>
+                <div>
+                  <label for="c-couverts">Couverts par service <span class="facultatif">facultatif</span></label>
+                  <div class="choix">
+                    <select class="champ" id="c-couverts" name="couverts">
+                      <option value="">Choisir</option>
+                      <option value="moins-50">Moins de 50</option>
+                      <option value="50-100">50 à 100</option>
+                      <option value="100-200">100 à 200</option>
+                      <option value="plus-200">Plus de 200</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <label for="c-message">Message <span class="facultatif">facultatif</span></label>
+              <textarea class="champ zone" id="c-message" name="message" rows="4" maxlength="1000"></textarea>
+
+              <!-- Piège à robots : invisible pour les personnes, rempli par les robots (api/contact.js l'ignore alors) -->
+              <div class="piege" aria-hidden="true">
+                <label for="c-site">Ne pas remplir</label>
+                <input id="c-site" name="site" tabindex="-1" autocomplete="off">
+              </div>
+
+              <label class="case" for="c-accord">
+                <input id="c-accord" name="accord" type="checkbox" required>
+                <span>J'accepte que Salas utilise ces informations pour me recontacter au sujet de l'essai.</span>
+              </label>
+              <p class="message" id="message-contact" role="alert"></p>
+              <button class="bouton" id="envoyer-contact" type="submit" data-texte="Demander un essai gratuit">
+                <span class="roue" hidden></span><span class="libelle">Demander un essai gratuit</span>
+              </button>
+              <p class="mention">Vos informations servent seulement à vous recontacter au sujet de l'essai. Elles sont hébergées en Europe et effacées trois ans au plus après notre dernier échange. Pour les consulter ou les faire effacer, il suffit de répondre à notre premier message.</p>
+            </form>
+
+            <div class="merci" id="contact-merci" tabindex="-1" hidden>
+              <svg class="merci-coche" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="22"/><path d="M15 24.5l6 6 12-13"/></svg>
+              <h3>Merci, c'est noté.</h3>
+              <p>Nous vous recontactons très vite pour organiser l'essai dans votre restaurant.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="pied-page">
+        <p><strong>Salas</strong> · Coordination vocale en salle</p>
+        <p class="pied-liens">
+          <a href="#histoire">Revoir le service</a>
+          <button type="button" data-ouvrir="tiroir">Accès équipe</button>
+        </p>
+        <p class="pied-version">Version {{VERSION}}</p>
+      </footer>
     </div>
   </main>
 

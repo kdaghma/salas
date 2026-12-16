@@ -5,6 +5,8 @@
 //   2. Connexion Supabase (e-mail + mot de passe) dans un tiroir : lecture du rôle dans « profils »,
 //      puis redirection : admin → admin.html ; serveur, barman, cuisine → index.html.
 //   3. « Mot de passe oublié » et choix d'un nouveau mot de passe (lien reçu par e-mail).
+//   4. La suite de la page (problème, solution, étapes, avantages, offre) : sections qui apparaissent
+//      au défilement, et formulaire « essai gratuit » (règles dans contact.js, envoi à api/contact.js).
 // Le script ne pose AUCUN style : il change des classes et des attributs. Tout le dessin est dans
 // login.css (la CSP interdit les styles en ligne). Voir docs/CONNEXION.md et docs/INTERFACE.md.
 import {
@@ -13,6 +15,7 @@ import {
 } from "./auth.js";
 import { limiter, lisser, chapitreDe, NB_CHAPITRES } from "./histoire.js";
 import { creerHud } from "./hud.js";
+import { verifierDemande } from "./contact.js";
 
 const $ = (id) => document.getElementById(id);
 const racine = document.documentElement;
@@ -40,7 +43,9 @@ function installerHistoire() {
   const plateau = $("histoire");
   const chapitres = [...document.querySelectorAll(".chapitre")];
   const rails = [...document.querySelectorAll(".rail progress")];
-  const section = $("nav-section"); // la barre du haut indique le chapitre en cours
+  const section = $("nav-section"); // la barre du haut indique le chapitre, puis la section en cours
+  const suite = $("suite");
+  const blocs = [...suite.querySelectorAll("[data-section]")];
   // Nom d'un chapitre : son mot en gras, sans le point final
   const nomDe = (c) => (c.querySelector("strong")?.textContent ?? "").replace(/\.$/, "");
   let course = 1;   // distance de défilement qui correspond à p = 1
@@ -58,8 +63,17 @@ function installerHistoire() {
     if (index !== courant) {
       courant = index;
       chapitres.forEach((c, i) => c.classList.toggle("actif", i === index));
-      if (chapitres[index]) section.textContent = nomDe(chapitres[index]);
     }
+    // Nom dans la barre : le chapitre en cours, puis la dernière section de la suite passée sous la
+    // ligne de lecture (40 % de la hauteur de l'écran)
+    let nom = chapitres[index] ? nomDe(chapitres[index]) : "";
+    for (const b of blocs) if (b.getBoundingClientRect().top < innerHeight * 0.4) nom = b.dataset.section;
+    if (section.textContent !== nom) section.textContent = nom;
+    // La suite recouvre tout l'écran : la 3D et le moniteur se mettent au repos (batterie)
+    const recouvert = suite.getBoundingClientRect().top <= 0;
+    racine.classList.toggle("apres-histoire", recouvert);
+    scene?.suspendre(recouvert);
+    hud?.suspendre(recouvert);
     rails.forEach((r, i) => { r.value = limiter(p * NB_CHAPITRES - i); }); // l'avancement de chaque chapitre
     racine.classList.toggle("defile", window.scrollY > 24);
   }
@@ -345,11 +359,104 @@ function installerVoir() {
 }
 
 // ===================================================================
+// Suite de la page : les sections apparaissent au défilement
+// ===================================================================
+
+// Chaque élément .revele apparaît quand il arrive à l'écran, et les dessins des étapes partent à ce
+// moment-là. Sans IntersectionObserver, ou avec « Réduire les animations », rien n'est caché.
+function installerRevelation() {
+  if (!animer || !("IntersectionObserver" in window)) return;
+  const observateur = new IntersectionObserver((entrees) => {
+    for (const e of entrees) {
+      if (!e.isIntersecting) continue;
+      e.target.classList.add("vu");
+      observateur.unobserve(e.target);
+    }
+  }, { rootMargin: "0px 0px -10% 0px" });
+  for (const el of document.querySelectorAll(".revele")) observateur.observe(el);
+  racine.classList.add("revelation");
+}
+
+// ===================================================================
+// Formulaire « essai gratuit » : vérifié ici pour aider la personne, revérifié par api/contact.js
+// ===================================================================
+
+// Nom du champ (contact.js) → identifiant dans login.html
+const CHAMPS_CONTACT = {
+  restaurant: "c-restaurant", nom: "c-nom", email: "c-email", telephone: "c-telephone",
+  ville: "c-ville", couverts: "c-couverts", message: "c-message", accord: "c-accord",
+};
+const debutPage = Date.now(); // le serveur ignore un envoi plus rapide que DELAI_MIN (robots)
+
+function installerContact() {
+  const formulaire = $("contact");
+  const bouton = $("envoyer-contact");
+  const zone = $("message-contact");
+  let enCours = false;
+
+  const direContact = (texte) => { zone.className = "message erreur"; zone.textContent = texte; }; // textContent : aucun HTML
+  const viser = (champ) => {
+    const id = typeof champ === "string" && Object.hasOwn(CHAMPS_CONTACT, champ) ? CHAMPS_CONTACT[champ] : "";
+    if (id) $(id).focus();
+  };
+  const occuperContact = (oui) => {
+    for (const el of formulaire.querySelectorAll("input, select, textarea, button")) el.disabled = oui;
+    bouton.querySelector(".libelle").textContent = oui ? "Envoi…" : bouton.dataset.texte;
+    bouton.querySelector(".roue").hidden = !oui;
+    bouton.setAttribute("aria-busy", String(oui));
+  };
+
+  formulaire.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (enCours) return; // pas de double envoi
+    const corps = {};
+    for (const [nom, id] of Object.entries(CHAMPS_CONTACT)) corps[nom] = nom === "accord" ? $(id).checked : $(id).value;
+    corps.site = $("c-site").value; // piège à robots (vide pour une personne)
+    corps.delai = Date.now() - debutPage;
+
+    const verif = verifierDemande(corps);
+    if (verif.erreur) { direContact(verif.erreur); viser(verif.champ); return; }
+    if (navigator.onLine === false) { direContact("Pas de connexion Internet"); return; }
+
+    zone.textContent = "";
+    enCours = true;
+    occuperContact(true);
+    try {
+      const rep = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corps),
+        signal: AbortSignal.timeout?.(15000),
+      });
+      const r = await rep.json().catch(() => null);
+      if (!rep.ok) {
+        occuperContact(false);
+        direContact(rep.status === 429 ? "Trop d'envois depuis cette connexion. Attendez une minute puis réessayez."
+          : typeof r?.erreur === "string" && r.erreur.length < 200 ? r.erreur
+            : "Envoi impossible pour le moment. Réessayez dans quelques minutes.");
+        viser(r?.champ);
+        return;
+      }
+      formulaire.hidden = true;
+      $("contact-merci").hidden = false;
+      $("contact-merci").focus();
+    } catch {
+      occuperContact(false);
+      direContact("Le réseau ne répond pas. Réessayez.");
+    } finally {
+      enCours = false;
+    }
+  });
+}
+
+// ===================================================================
 // Démarrage
 // ===================================================================
 
 async function demarrer() {
   installerVoir();
+  installerRevelation();
+  installerContact();
   const tiroir = creerTiroir($("tiroir"));
   let demo = null; // la démo (créée plus bas) : se connecter l'arrête
   const ouvrirConnexion = () => { demo?.arreter(); tiroir.ouvrir(); };
@@ -363,7 +470,9 @@ async function demarrer() {
   const retour = lireRetour(location.hash);
   // login.html?sortie : changer de compte sur un téléphone partagé (la session est annulée)
   const sortie = new URLSearchParams(location.search).has("sortie");
-  if (location.hash || location.search) history.replaceState(null, "", location.pathname);
+  // (une simple ancre de la page, comme #essai, reste : ce n'est pas un jeton)
+  const ancre = /^#[a-z-]{1,30}$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  if (location.search || (location.hash && !ancre)) history.replaceState(null, "", location.pathname + (ancre ? location.hash : ""));
   if (sortie) {
     try { await (await client()).seDeconnecter(); } catch { /* hors ligne : oubliée quand même plus bas */ }
     oublierSession();

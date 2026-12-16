@@ -34,13 +34,20 @@ Ce que fait cette version :
   vers la caisse). « Mot de passe oublié » par e-mail, messages d'erreur clairs, déjà connecté =
   redirigé directement. Pensé pour iPhone ; polices et 3D embarquées (aucune ressource extérieure).
   Voir [docs/CONNEXION.md](docs/CONNEXION.md).
+- **Page de présentation complète** (0.11.0) : après l'histoire en 3D, l'accueil explique le
+  problème (allers-retours, bons mal lus, allergies perdues, épuisés appris trop tard), la solution,
+  le fonctionnement en **six étapes animées**, les avantages pour le restaurant, le serveur, la
+  cuisine et le bar (le lien avec le logiciel de stock est annoncé « En préparation »), puis
+  l'**offre de lancement** (essai gratuit, installation offerte à vie pour les premiers
+  restaurants) avec un **formulaire « Demander un essai »** : les demandes arrivent dans la table
+  Supabase `demandes_essai` (case d'accord, anti-robots, aucun accès depuis le navigateur).
 - **Sécurité** : code PIN de 6 chiffres et **code de secours** pour le directeur, verrouillage automatique, journal de sécurité, limite de débit sur l'API, CSP stricte. Détail dans [docs/SECURITE.md](docs/SECURITE.md).
 
 Sans Supabase configuré, l'appli fonctionne seule sur chaque téléphone. L'équipe (comptes,
 codes PIN) reste pour l'instant sur chaque appareil : c'est la prochaine étape.
 
 Interface en **React**, compilée par **Vite** ; fonctions serveur Vercel (Paris) ; IA Mistral ;
-base Supabase (Paris).
+base Supabase (Francfort, en Europe).
 
 ## Documentation
 
@@ -69,10 +76,12 @@ base Supabase (Paris).
 | `api/comprendre.js` | Texte → actions JSON (Mistral Small) |
 | `api/carnet.js`, `api/_carnet.js` | Le carnet commun : le serveur réapplique les règles puis écrit dans Supabase |
 | `api/config.js` | Adresse Supabase + clé publique pour la page de connexion (jamais la clé secrète) |
+| `contact.js`, `api/contact.js` | Le formulaire d'essai gratuit : ses règles (page et serveur), puis l'ajout de la demande dans Supabase |
 | `api/_commun.js` | Code d'accès, limite de débit, erreurs génériques (non publié comme adresse) |
-| `supabase/schema.sql` | Les tables du carnet, la table `profils` et leur sécurité (à lancer dans Supabase) |
+| `supabase/migrations/` | Les tables du carnet, la table `profils`, les demandes d'essai et leur sécurité (envoyées par `npx supabase db push --remote`) |
+| `supabase/config.jsonc` | Les réglages de connexion Supabase (inscriptions fermées, mot de passe, adresses de retour), envoyés par `npx supabase config push` |
 | `public/carte-exemple.csv` | Une carte de 20 produits pour tester |
-| `tests/test.mjs`, `tests/sql.mjs` | 59 tests automatiques + 16 tests de la base |
+| `tests/test.mjs`, `tests/sql.mjs` | 63 tests automatiques + 19 tests de la base |
 | `vercel.json` / `.vercelignore` | Compilation et en-têtes de sécurité / fichiers jamais publiés |
 | `vite.config.js`, `package.json` | Compilation de l'interface, dépendances (versions figées : React, Three.js, polices) |
 | `docs/` | Documentation complète (architecture, actions, interface, carnet, maintenance, sécurité) |

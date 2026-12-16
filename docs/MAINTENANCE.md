@@ -69,6 +69,7 @@ créé par une commande mal tapée avec des guillemets « courbes ».
 | `LIMITE_CARNET_PAR_MINUTE` | non | appels au carnet par minute et par adresse (par défaut 600) |
 | `SUPABASE_ANON_KEY` | pour la connexion | clé **publique** pour `login.html` (`sb_publishable_…`, ou ancienne `anon`). Inutile si `SUPABASE_PUBLISHABLE_KEY` est déjà là |
 | `LIMITE_CONFIG_PAR_MINUTE` | non | appels à `/api/config` par minute et par adresse (par défaut 120) |
+| `LIMITE_CONTACT_PAR_MINUTE` | non | demandes d'essai par minute et par adresse (par défaut 5) |
 
 Mise en place de Supabase pas à pas : [CARNET.md](CARNET.md). Page de connexion par compte
 (réglages Supabase Auth, création des comptes, table `profils`) : [CONNEXION.md](CONNEXION.md).
@@ -91,8 +92,51 @@ par IP.
 
 Après une modification des variables, il faut relancer un déploiement dans Vercel.
 
+Pour les essais sur le PC (`npx vercel dev`), les variables Supabase sont dans `.env.local`, qui
+n'est jamais envoyé sur GitHub (`.gitignore` : `.env*`). La clé secrète s'y colle à la main.
+
+## Base de données Supabase
+
+Le projet Supabase est piloté depuis le code avec l'outil Supabase (`supabase`, installé avec
+`npm install`). Les tables vivent dans `supabase/migrations/`, les réglages dans
+`supabase/config.jsonc`. On travaille directement sur le projet en ligne (pas de base locale,
+pas besoin de Docker).
+
+**Une seule fois par PC** :
+```
+npx supabase login                                   (dans son propre terminal : ouvre le navigateur)
+npx supabase link --project-ref fqmzynkrbcluqlcvzzso
+```
+
+**Ajouter ou changer une table** : ne jamais modifier une migration déjà envoyée ; en créer une
+nouvelle, puis vérifier avant d'envoyer :
+```
+npx supabase migration new nom_du_changement        (crée supabase/migrations/<date>_nom.sql)
+npm test                                            (les tests SQL rejouent toutes les migrations)
+npx supabase db push --remote --dry-run             (montre ce qui serait envoyé)
+npx supabase db push --remote
+```
+Chaque nouvelle table : RLS activée, droits retirés à `anon` et `authenticated`, droits donnés
+explicitement à `service_role` si le serveur Vercel s'en sert (le projet ne donne **aucun** accès
+automatique aux nouvelles tables).
+
+**Changer un réglage de connexion** (inscriptions, mot de passe, adresses de retour) : modifier
+`supabase/config.jsonc`, puis :
+```
+npx supabase config diff                            (montre ce qui changerait)
+npx supabase config push
+```
+Le fichier ne contient aucun secret ; un secret s'y écrit `env(NOM_DE_VARIABLE)`, jamais en clair.
+
 Le code `APP_CODE` doit aussi être tapé dans l'appli : à la première installation, ou ensuite dans
 Équipe → Réglages.
+
+**Lire les demandes d'essai** (formulaire du bas de l'accueil, 0.11.0) : dans Supabase, Table
+Editor → `demandes_essai`, les plus récentes en bas (`cree_a`). Cocher `traitee` une fois la
+personne rappelée. Effacer une demande si la personne le demande, et les demandes de plus de trois
+ans (RGPD). Le site ne peut ni les relire ni les modifier : seul le tableau de bord y a accès.
+Pour exporter vers un tableur, se méfier des messages qui commencent par `=`, `+`, `-` ou `@`
+(formules) : ouvrir le fichier en « texte » ou passer par `celluleCSV`.
 
 **Fichiers de configuration Vercel** :
 - `vercel.json` : compilation, région, en-têtes de sécurité. Si une nouvelle ressource externe est vraiment nécessaire
@@ -174,9 +218,11 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 | une action, une règle, la consigne Mistral | `docs/ACTIONS.md` |
 | l'écran, le style, un geste | `docs/INTERFACE.md` |
 | un fichier, l'état, le stockage, la sécurité | `docs/ARCHITECTURE.md` |
-| le carnet commun, `supabase/schema.sql`, `api/carnet.js`, `synchro.js` | `docs/CARNET.md` |
+| le carnet commun, `supabase/migrations/`, `api/carnet.js`, `synchro.js` | `docs/CARNET.md` |
+| les réglages Supabase (`supabase/config.jsonc`), l'outil Supabase | `docs/MAINTENANCE.md` (+ `docs/CONNEXION.md`) |
 | l'installation, Vercel, les tests, un nouveau problème connu | `docs/MAINTENANCE.md` |
 | les comptes, les droits, une protection, une limite de sécurité | `docs/SECURITE.md` |
 | la page de connexion (`login.*`, `admin.*`, `auth.js`, `api/config.js`, table `profils`) | `docs/CONNEXION.md` (+ `docs/SECURITE.md`) |
+| le formulaire d'essai (`contact.js`, `api/contact.js`, table `demandes_essai`) | `docs/SECURITE.md` (« Formulaire d'essai ») et `docs/INTERFACE.md` |
 | l'accueil : récit, moniteur, maquette 3D, style (`histoire.js`, `hud.js`, `scene3d.js`, `login.css`) | `docs/INTERFACE.md` et `docs/CONNEXION.md` (« Modifier la présentation ») |
 | ce que l'appli sait faire | la liste du `README.md` |

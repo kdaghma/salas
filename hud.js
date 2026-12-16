@@ -69,7 +69,7 @@ function creerSpan(classe, texte) {
   return s;
 }
 
-// racine : l'élément .hud de login.html. Renvoie { definirProgression(p), arreter() }.
+// racine : l'élément .hud de login.html. Renvoie { definirProgression(p), suspendre(oui), arreter() }.
 export function creerHud(racine, { animer = true, maintenant = () => new Date() } = {}) {
   const canvas = racine.querySelector(".onde");
   const ctx = canvas.getContext("2d");
@@ -89,6 +89,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
   let hauteur = 0;
   let dpr = 1;
   let arrete = false;
+  let auRepos = false;        // moniteur caché par la suite de la page : l'onde ne se dessine plus
   let finFile = 0;            // moment (ms) où la dernière ligne prévue du journal s'affiche
 
   // ---- Journal ----
@@ -206,7 +207,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
   }
 
   function boucle(ms) {
-    if (arrete) return;
+    if (arrete || auRepos) return;
     dessiner(ms);
     image = requestAnimationFrame(boucle);
   }
@@ -220,7 +221,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
   if (animer) {
     image = requestAnimationFrame(boucle);
     ambiance = setInterval(() => {
-      if (document.hidden || Date.now() - derniereLigne < PAUSE_AMBIANCE) return;
+      if (document.hidden || auRepos || Date.now() - derniereLigne < PAUSE_AMBIANCE) return;
       ajouterLigne(AMBIANCE[k++ % AMBIANCE.length]);
     }, 1200);
   } else {
@@ -230,6 +231,13 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
 
   return {
     definirProgression,
+    suspendre(oui) {
+      oui = Boolean(oui);
+      if (arrete || oui === auRepos) return;
+      auRepos = oui;
+      cancelAnimationFrame(image);
+      if (!oui && animer) image = requestAnimationFrame(boucle);
+    },
     arreter() {
       arrete = true;
       cancelAnimationFrame(image);

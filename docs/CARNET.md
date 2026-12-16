@@ -17,13 +17,15 @@ La pastille sous « Assistant de salle » indique l'état :
 
 1. **Créer le projet** sur [supabase.com](https://supabase.com) → New project.
    - Region : « Need a specific region? » → **Paris (eu-west-3)** (données en Europe, au plus près
-     de Vercel `cdg1`).
+     de Vercel `cdg1`). Le projet actuel est à Francfort (eu-central-1) : toujours en Europe.
    - Enable Data API : **coché**. Grant API access to new tables automatically : **décoché**.
      Enable RLS on new tables automatically : **coché**.
    - Le mot de passe de la base n'est pas utilisé par l'appli : le garder dans un gestionnaire de
      mots de passe.
-2. **Créer les tables** : dans le projet, SQL Editor → New query → coller tout le fichier
-   [`supabase/schema.sql`](../supabase/schema.sql) → Run. Le script peut être relancé sans danger.
+2. **Créer les tables** : `npx supabase db push --remote` envoie les migrations de
+   [`supabase/migrations/`](../supabase/migrations/) (voir [MAINTENANCE.md](MAINTENANCE.md), « Base de
+   données Supabase »). À défaut : SQL Editor → New query → coller chaque migration, dans l'ordre → Run.
+   Les scripts peuvent être relancés sans danger.
 3. **Récupérer les clés** : Project Settings → API Keys.
    - l'adresse du projet (`https://xxxx.supabase.co`) ;
    - la clé **publishable** (`sb_publishable_…`) : publique, sert au temps réel et à la page de
@@ -104,7 +106,7 @@ Les messages sont enregistrés dans le carnet. Un téléphone n'entend que les m
 | Confirmations (« Table 12 : 2 cafés ») | seulement le téléphone qui a fait l'action |
 | Priorité 4 (information) | écran seulement, jamais dite |
 
-## Les tables (supabase/schema.sql)
+## Les tables (supabase/migrations/)
 
 | Table | Contenu |
 |---|---|
@@ -130,7 +132,7 @@ pour le bon serveur, coupure réseau, écritures simultanées.
 |---|---|---|
 | Pastille grise « Sur cet appareil » | variables Supabase absentes, ou pas redéployé | vérifier `SUPABASE_URL` et `SUPABASE_SECRET_KEY`, redéployer |
 | Pastille ambre « Hors ligne » alors que le réseau marche | code d'accès faux, ou base injoignable | retaper le code (Équipe → Réglages) ; journaux Vercel : « Carnet : Supabase … » |
-| « Carnet commun indisponible » | `schema.sql` pas lancé, ou clé secrète fausse | relancer le script SQL ; vérifier la clé |
+| « Carnet commun indisponible » | migrations pas envoyées, ou clé secrète fausse | `npx supabase db push --remote` ; vérifier la clé |
 | Les autres téléphones voient les changements avec 15 s de retard | temps réel bloqué | `SUPABASE_PUBLISHABLE_KEY` présente ? Realtime « Allow public access » activé ? CSP `wss://*.supabase.co` dans `vercel.json` ? |
 | « Trop d'écritures en même temps » | beaucoup de téléphones écrivent à la même seconde | rien à faire : l'action reste en file et repart seule |
 | « Nouveau service impossible » | des actions attendent le réseau | attendre le retour du réseau (pastille verte) |

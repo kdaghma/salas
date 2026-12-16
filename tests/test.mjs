@@ -948,7 +948,7 @@ await test("attaque : accueil, connexion et admin sans innerHTML, style ni scrip
   for (const [, adresse] of css.matchAll(/url\(\s*["']?([^"')]+)/g)) {
     assert.ok(adresse.startsWith("data:image/svg+xml,") || /^\.\/node_modules\/@fontsource\/[\w-]+\/files\/[\w-]+\.woff2$/.test(adresse), `login.css : adresse non prévue ${adresse.slice(0, 60)}`);
   }
-  const code = ["login.js", "admin.js", "hud.js", "histoire.js", "scene3d.js"];
+  const code = ["login.js", "admin.js", "hud.js", "histoire.js", "scene3d.js", "contact.js"];
   for (const f of code) {
     const t = lire(f);
     assert.ok(!/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write|\beval\s*\(|new Function\b|createContextualFragment|DOMParser|\bsrcdoc\b/.test(t), `${f} : pas de HTML ni de code construit à la volée`);
@@ -1012,6 +1012,186 @@ await test("dépendances de l'accueil : versions exactes, verrou à jour, police
   const fichiers = [...lire("login.css").matchAll(/url\("(\.\/node_modules\/@fontsource\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
   assert.ok(fichiers.length >= 4, "quatre graisses de la police au moins");
   for (const f of fichiers) assert.ok(existsSync(new URL(`../${f.slice(2)}`, import.meta.url)), `police absente : ${f}`);
+});
+
+// ---------- Accueil : la suite de la page et le formulaire d'essai gratuit (0.11.0) ----------
+
+const CT = await import("../contact.js");
+const { POST: contactPOST } = await import("../api/contact.js");
+const BASE_DEMANDE = { restaurant: "Chez Zoé", nom: "Zoé", email: "zoe@resto.fr", accord: true };
+
+await test("essai gratuit : demande nettoyée, et seulement les colonnes de la table", () => {
+  const r = CT.verifierDemande({
+    restaurant: "  Le   Bistrot ", nom: "Léa Martin", email: " LEA@Bistrot.FR ", telephone: "+33 6 12 34 56 78", ville: "Lyon",
+    couverts: "50-100", message: "Bonjour\r\n\r\n\r\n\r\nà bientôt", accord: true, site: "", delai: 9000, role: "admin", traitee: true,
+  });
+  assert.deepEqual(r, { demande: {
+    restaurant: "Le Bistrot", nom: "Léa Martin", email: "lea@bistrot.fr", telephone: "+33 6 12 34 56 78", ville: "Lyon",
+    couverts: "50-100", message: "Bonjour\n\nà bientôt", accord: true,
+  } });
+  assert.deepEqual(CT.verifierDemande(BASE_DEMANDE).demande,
+    { ...BASE_DEMANDE, telephone: null, ville: null, couverts: null, message: null }, "champs facultatifs vides : null");
+  assert.equal(CT.verifierDemande({ ...BASE_DEMANDE, message: "é".repeat(1000) }).demande.message.length, 1000, "1000 caractères accentués : accepté");
+});
+
+await test("attaque : formulaire d'essai piégé (prototype, formule de tableur, caractères invisibles, types, tailles)", () => {
+  const champ = (modif) => CT.verifierDemande({ ...BASE_DEMANDE, ...modif }).champ;
+  for (const corps of [null, [], "texte", 42]) assert.ok(CT.verifierDemande(corps).erreur, `corps ${JSON.stringify(corps)} refusé`);
+  assert.equal(champ({ accord: "true" }), "accord", "accord : seulement le booléen true");
+  assert.equal(champ({ accord: false }), "accord");
+  const herite = JSON.parse('{"__proto__": {"accord": true}, "restaurant": "Chez Zoé", "nom": "Zoé", "email": "zoe@resto.fr"}');
+  assert.equal(CT.verifierDemande(herite).champ, "accord", "un accord venu du prototype ne compte pas");
+  assert.equal(champ({ restaurant: '=HYPERLINK("http://x","clic")' }), "restaurant", "formule de tableur refusée");
+  assert.equal(champ({ nom: "@SUM(1+1)" }), "nom");
+  assert.equal(champ({ ville: "-2+3" }), "ville");
+  assert.equal(champ({ email: "zoe@resto" }), "email");
+  assert.equal(champ({ email: ["zoe@resto.fr"] }), "email", "tableau au lieu d'un texte");
+  assert.equal(champ({ email: `${"a".repeat(64)}@${"b".repeat(187)}.fr` }), "email", "plus de 254 caractères");
+  assert.equal(champ({ telephone: "06 12" }), "telephone");
+  assert.equal(champ({ telephone: "<script>" }), "telephone");
+  assert.equal(champ({ couverts: "toString" }), "couverts", "une clé du prototype n'est pas un choix");
+  assert.equal(champ({ couverts: "1000" }), "couverts");
+  assert.equal(champ({ restaurant: "a".repeat(81) }), "restaurant");
+  assert.equal(champ({ restaurant: "\u200b\u202e " }), "restaurant", "rien que des caractères invisibles : vide");
+  assert.equal(champ({ message: "é".repeat(1001) }), "message");
+  assert.equal(CT.verifierDemande({ ...BASE_DEMANDE, restaurant: "Chez\u202e Zo\u200bé\u0000" }).demande.restaurant, "Chez Zoé",
+    "inversion du sens d'écriture, largeur nulle et caractère nul retirés");
+  // Robots : piège rempli, délai trop court ou absent → « merci » sans rien enregistrer
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, site: "", delai: 5000 }), false);
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, delai: 5000 }), false, "champ caché absent : vide");
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, site: "http://spam", delai: 5000 }), true, "piège rempli");
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, site: 0, delai: 5000 }), true, "piège d'un autre type");
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, site: "", delai: 300 }), true, "envoyé trop vite");
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, site: "", delai: "9000" }), true, "délai en texte");
+  assert.equal(CT.estUnRobot({ ...BASE_DEMANDE, site: "" }), true, "délai absent");
+  assert.ok(Object.isFrozen(CT.COUVERTS));
+});
+
+await test("api/contact : enregistre avec la clé secrète, refuse les envois piégés, ne renvoie aucun détail interne", async () => {
+  const cles = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
+  const sauveEnv = Object.fromEntries(cles.map((k) => [k, process.env[k]]));
+  const sauveFetch = globalThis.fetch;
+  const sauveErreur = console.error;
+  let ip = 0;
+  const requete = (corps, entetes = {}, adresse = `10.1.0.${++ip}`) => new Request("https://salas.test/api/contact", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-host": "salas.test", "x-real-ip": adresse, ...entetes },
+    body: typeof corps === "string" ? corps : JSON.stringify(corps),
+  });
+  const bon = { ...BASE_DEMANDE, site: "", delai: 8000 };
+  const appels = [];
+  const journal = [];
+  try {
+    process.env.SUPABASE_URL = "https://test.supabase.co";
+    process.env.SUPABASE_SECRET_KEY = "sb_secret_essai";
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    globalThis.fetch = async (url, options) => { appels.push({ url, options }); return new Response(null, { status: 201 }); };
+    console.error = (...a) => journal.push(a.join(" "));
+
+    let rep = await contactPOST(requete(bon));
+    assert.equal(rep.status, 201);
+    assert.equal(appels.length, 1);
+    assert.equal(appels[0].url, "https://test.supabase.co/rest/v1/demandes_essai");
+    assert.equal(appels[0].options.headers.apikey, "sb_secret_essai");
+    assert.equal(appels[0].options.headers.Authorization, undefined, "nouvelle clé : seulement dans apikey");
+    assert.equal(appels[0].options.headers.Prefer, "return=minimal", "la clé ne relit pas la table");
+    assert.deepEqual(JSON.parse(appels[0].options.body), { ...BASE_DEMANDE, telephone: null, ville: null, couverts: null, message: null },
+      "ni piège, ni délai, ni champ en trop");
+
+    rep = await contactPOST(requete({ ...bon, site: "spam" }));
+    assert.equal(rep.status, 200, "robot : on dit merci…");
+    assert.deepEqual(await rep.json(), { ok: true });
+    assert.equal(appels.length, 1, "… mais rien n'est enregistré");
+
+    rep = await contactPOST(requete({ ...bon, accord: false }));
+    assert.equal(rep.status, 400);
+    assert.equal((await rep.json()).champ, "accord");
+    assert.equal((await contactPOST(requete("{pas du json"))).status, 400);
+    assert.equal((await contactPOST(requete({ ...bon, message: "x".repeat(9000) }))).status, 413, "corps trop gros");
+    assert.equal((await contactPOST(requete(bon, { "content-type": "text/plain" }))).status, 415, "formulaire HTML d'un autre site : refusé");
+    assert.equal((await contactPOST(requete(bon, { origin: "https://pirate.example" }))).status, 403, "autre origine refusée");
+    assert.equal((await contactPOST(requete(bon, { origin: "null" }))).status, 403, "origine opaque refusée");
+    assert.equal((await contactPOST(requete(bon, { origin: "https://salas.test" }))).status, 201, "même origine acceptée");
+    assert.equal(appels.length, 2);
+
+    // Supabase refuse : message générique, et le journal ne garde pas le contenu de la demande
+    globalThis.fetch = async () => new Response('{"code":"23514","message":"Failing row contains (Chez Zoé, Zoé, zoe@resto.fr)"}', { status: 400 });
+    rep = await contactPOST(requete(bon));
+    assert.equal(rep.status, 502);
+    const texte = await rep.text();
+    assert.ok(!/23514|Failing|zoe@|Supabase/.test(texte), "aucun détail interne renvoyé");
+    assert.ok(journal.some((l) => l.includes("demandes_essai 400")), "l'erreur est notée dans les journaux Vercel");
+    assert.ok(!journal.join(" ").includes("zoe@resto.fr"), "sans les données de la personne");
+
+    // Variables absentes : formulaire fermé, sans planter
+    delete process.env.SUPABASE_SECRET_KEY;
+    assert.equal((await contactPOST(requete(bon))).status, 503);
+
+    // Limite de débit par adresse (5 par minute par défaut)
+    const statuts = [];
+    for (let i = 0; i < 6; i++) statuts.push((await contactPOST(requete(bon, {}, "10.9.9.9"))).status);
+    assert.deepEqual(statuts.slice(0, 5).includes(429), false);
+    assert.equal(statuts[5], 429, "la sixième demande de la minute est refusée");
+  } finally {
+    for (const k of cles) { if (sauveEnv[k] === undefined) delete process.env[k]; else process.env[k] = sauveEnv[k]; }
+    globalThis.fetch = sauveFetch;
+    console.error = sauveErreur;
+  }
+});
+
+await test("accueil : la suite de la page, le formulaire d'essai et aucune promesse non tenue", () => {
+  const login = lire("login.html");
+  for (const id of ["suite", "probleme", "solution", "etapes", "avantages", "essai", "contact", "contact-merci", "message-contact", "envoyer-contact", "c-site"]) {
+    assert.ok(login.includes(`id="${id}"`), `#${id} dans login.html`);
+  }
+  for (const [, id] of lire("login.js").matchAll(/: "(c-[a-z]+)"/g)) assert.ok(login.includes(`id="${id}"`), `#${id}, lu par login.js, existe`);
+  assert.equal([...login.matchAll(/data-section="/g)].length, 5, "chaque section nomme la barre du haut");
+  assert.match(login, /<input id="c-accord" name="accord" type="checkbox" required>/, "case d'accord jamais pré-cochée");
+  assert.match(login, /<div class="piege" aria-hidden="true">/, "piège caché aux lecteurs d'écran");
+  assert.match(login, /id="c-site"[^>]*tabindex="-1"/, "piège hors de la tabulation");
+  assert.deepEqual([...login.matchAll(/<option value="([a-z0-9-]+)">/g)].map((m) => m[1]), Object.keys(CT.COUVERTS), "mêmes choix que contact.js");
+  const motif = (f) => lire(f).match(/FORMAT_EMAIL = (\/.+\/);/)[1];
+  assert.equal(motif("contact.js"), motif("auth.js"), "même format d'e-mail que la connexion");
+  // Texte lisible de la page, sans les dessins ni les balises
+  const texte = login.replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ");
+  assert.ok(!/\d\s*%|\b\d+\s?x\b|\bx\s?\d|fois plus|\d+\s*(?:minutes?|secondes?|heures?)\s+(?:de\s+)?gagn/i.test(texte), "aucun chiffre de performance non mesuré");
+  assert.match(login, /En préparation<\/span>\s*<p><strong>Le lien avec vos stocks/, "le lien avec les stocks est annoncé comme à venir");
+});
+
+await test("accueil : moniteur et 3D au repos sous la suite de la page (plus aucune image demandée)", () => {
+  class Faux {
+    constructor() { this.className = ""; this.textContent = ""; this.enfants = []; this.classList = { add() {} }; }
+    get children() { return this.enfants; }
+    get firstElementChild() { return this.enfants[0] ?? null; }
+    append(...e) { this.enfants.push(...e); }
+    remove() {}
+    replaceChildren() { this.enfants.length = 0; }
+  }
+  const toile = Object.assign(new Faux(), { width: 0, height: 0, getBoundingClientRect: () => ({ width: 300, height: 56 }), getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) });
+  const choix = { ".onde": toile, ".transcription .texte": new Faux(), ".transcription .invite": new Faux(), ".journal": new Faux() };
+  const noms = ["window", "document", "ResizeObserver", "requestAnimationFrame", "cancelAnimationFrame"];
+  const sauve = noms.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  let demandes = 0;
+  Object.assign(globalThis, {
+    window: { devicePixelRatio: 1 }, document: { createElement: () => new Faux(), hidden: false },
+    ResizeObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: () => ++demandes, cancelAnimationFrame: () => {},
+  });
+  try {
+    const hud = M.creerHud({ querySelector: (s) => choix[s] }, { animer: true });
+    const avant = demandes;
+    hud.suspendre(true);
+    hud.suspendre(true);
+    assert.equal(demandes, avant, "au repos : aucune image demandée");
+    hud.suspendre(false);
+    assert.equal(demandes, avant + 1, "au réveil : la boucle repart");
+    hud.suspendre(false);
+    assert.equal(demandes, avant + 1, "jamais deux boucles");
+    hud.arreter();
+  } finally {
+    for (const [k, d] of sauve) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+  }
+  assert.match(lire("scene3d.js"), /function dessiner\(ms\) \{\r?\n    if \(arrete \|\| auRepos\) return;/, "la 3D ne dessine plus au repos");
+  assert.match(lire("login.js"), /scene\?\.suspendre\(recouvert\);\r?\n    hud\?\.suspendre\(recouvert\);/, "la page met 3D et moniteur au repos");
 });
 
 console.log(`\n${ok} tests réussis`);

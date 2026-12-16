@@ -1,8 +1,8 @@
-// Tests du carnet commun (supabase/schema.sql) sur une vraie base PostgreSQL, sans Supabase.
+// Tests du carnet commun (supabase/migrations/*.sql) sur une vraie base PostgreSQL, sans Supabase.
 // Lancer : npm i --no-save @electric-sql/pglite   puis   node tests/sql.mjs
 // (PGlite est un PostgreSQL complet qui tourne dans Node, sans rien installer d'autre.)
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 let PGlite;
@@ -15,8 +15,10 @@ try {
 }
 
 const db = new PGlite();
-// Rôles qui existent dans Supabase
-await db.exec(`create role anon; create role authenticated; create role service_role;`);
+// Rôles qui existent dans Supabase. service_role (la clé secrète, gardée dans Vercel) passe outre la RLS,
+// mais n'a AUCUN droit sur les tables tant qu'on ne les lui donne pas : le projet est réglé sans accès
+// automatique aux nouvelles tables, exactement comme ici.
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;`);
 // Ce que Supabase Auth fournit : la table des comptes et auth.uid() (l'identifiant de la session)
 await db.exec(`
   create schema auth;
@@ -25,9 +27,14 @@ await db.exec(`
     as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to anon, authenticated;
 `);
-await db.exec(readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8"));
+// Les migrations, dans l'ordre de leur horodatage (comme npx supabase db push)
+const dossier = new URL("../supabase/migrations/", import.meta.url);
+const migrations = readdirSync(dossier).filter((f) => /^\d{14}_[a-z0-9_]+\.sql$/.test(f)).sort();
+assert.ok(migrations.length >= 1, "au moins une migration");
+const toutes = () => migrations.map((f) => readFileSync(new URL(f, dossier), "utf8")).join("\n");
+await db.exec(toutes());
 // Le script doit pouvoir être relancé sans erreur
-await db.exec(readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8"));
+await db.exec(toutes());
 
 let ok = 0;
 const test = async (nom, fn) => { await fn(); ok++; console.log("✓", nom); };
@@ -299,6 +306,58 @@ await test("profils : supprimer le compte efface le profil (RGPD)", async () => 
   await db.query("delete from auth.users where id = $1", [LEA]);
   const n = await un("select count(*)::int as n from profils where id = $1", [LEA]);
   assert.equal(n.n, 0);
+});
+
+await test("serveur Vercel (service_role, sans droit automatique) : lit, écrit et ouvre un service", async () => {
+  await db.exec("set role service_role");
+  try {
+    const r = (await un("select carnet_lire('principal') as r")).r;
+    const w = (await un(
+      "select carnet_appliquer($1, $2, $3, $4, '[]'::jsonb, $5, 'service-role-essai-1', 'tel-a') as r",
+      [r.service, r.version, JSON.stringify(r.etat), JSON.stringify([{ type: "essai" }]), JSON.stringify([{ priorite: 3, categorie: "essai", texte: "ok" }])],
+    )).r;
+    assert.equal(w.statut, "ok", "écriture acceptée avec les seuls droits donnés par la migration");
+    assert.ok((await un("select carnet_nouveau_service('principal') as r")).r.service, "nouveau service ouvert (avec nettoyage)");
+    await assert.rejects(db.query("select * from profils"), /permission denied/, "le serveur Vercel n'a pas besoin des profils : il n'y touche pas");
+  } finally {
+    await db.exec("reset role");
+  }
+});
+
+await test("demandes d'essai : le serveur Vercel peut seulement ajouter ; les clés publiques ne voient rien", async () => {
+  await db.exec("set role service_role");
+  try {
+    await db.query(`insert into demandes_essai (restaurant, nom, email, telephone, ville, couverts, message, accord)
+                    values ('Chez Zoé', 'Zoé', 'zoe@resto.fr', '+33 6 12 34 56 78', 'Lyon', '50-100', 'Bonjour', true)`);
+    await assert.rejects(db.query("select * from demandes_essai"), /permission denied/, "il ne relit pas les demandes");
+    await assert.rejects(db.query("update demandes_essai set traitee = true"), /permission denied/, "ni ne les modifie");
+    await assert.rejects(db.query("delete from demandes_essai"), /permission denied/, "ni ne les efface");
+    await assert.rejects(db.query("insert into demandes_essai (restaurant, nom, email, accord, traitee) values ('Chez Zoé', 'Zoé', 'zoe@resto.fr', true, true)"),
+      /permission denied/, "ni ne coche « traitée »");
+    await assert.rejects(db.query("insert into demandes_essai (restaurant, nom, email, accord, cree_a) values ('Chez Zoé', 'Zoé', 'zoe@resto.fr', true, now() - interval '1 year')"),
+      /permission denied/, "ni n'antidate une demande");
+  } finally {
+    await db.exec("reset role");
+  }
+  await refuse(commeQui("anon", "", "insert into demandes_essai (restaurant, nom, email, accord) values ('Spam', 'Spam', 'spam@spam.fr', true)"), "écrire avec la clé publique");
+  await refuse(commeQui("anon", "", "select * from demandes_essai"), "lire avec la clé publique");
+  await refuse(commeQui("authenticated", LEA, "select * from demandes_essai"), "lire avec un compte de l'équipe");
+  const r = await un("select count(*)::int as n, bool_and(not traitee) as neuves, max(cree_a) > now() - interval '1 minute' as datee from demandes_essai");
+  assert.deepEqual(r, { n: 1, neuves: true, datee: true }, "une demande, datée par la base, pas encore traitée");
+});
+
+await test("demandes d'essai : la base refuse aussi ce que contact.js refuse", async () => {
+  const essai = (valeurs) => db.query(
+    "insert into demandes_essai (restaurant, nom, email, telephone, couverts, message, accord) values ($1, $2, $3, $4, $5, $6, $7)",
+    [valeurs.restaurant ?? "Chez Zoé", valeurs.nom ?? "Zoé", valeurs.email ?? "zoe@resto.fr", valeurs.telephone ?? null,
+      valeurs.couverts ?? null, valeurs.message ?? null, valeurs.accord ?? true]);
+  for (const [piege, nom] of [
+    [{ accord: false }, "sans accord"], [{ email: "pas-un-email" }, "e-mail"], [{ email: "a b@resto.fr" }, "e-mail avec espace"],
+    [{ couverts: "mille" }, "couverts hors liste"], [{ restaurant: "A" }, "nom de restaurant trop court"],
+    [{ nom: "x".repeat(81) }, "nom trop long"], [{ message: "x".repeat(1001) }, "message trop long"], [{ telephone: "<script>" }, "téléphone"],
+  ]) await assert.rejects(essai(piege), /check constraint|violates/, nom);
+  const n = await un("select count(*)::int as n from demandes_essai");
+  assert.equal(n.n, 1, "aucune demande piégée enregistrée");
 });
 
 console.log(`\n${ok} tests SQL réussis`);

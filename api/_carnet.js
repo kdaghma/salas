@@ -50,7 +50,7 @@ export function configPublique(env = process.env) {
   return { url, cle };
 }
 
-// Appels aux fonctions SQL de supabase/schema.sql (API REST de Supabase, sans bibliothèque)
+// Appels aux fonctions SQL de supabase/migrations/ (API REST de Supabase, sans bibliothèque)
 export function creerBase(config, fetcher = fetch) {
   const entetes = {
     "Content-Type": "application/json",

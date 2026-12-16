@@ -78,7 +78,9 @@ police, ni image, ni nom. Une première direction « télémétrie orange » a �
 **Accueil et connexion** (`login.html`, 0.10.0, JavaScript simple sans React ; détail dans
 [CONNEXION.md](CONNEXION.md)) :
 - *Barre du haut* (verre sombre) : monogramme, « Salas » et, dessous, le nom du chapitre en cours
-  (`#nav-section`, mis à jour par `login.js`), liens Architecture / Démo, pilule bleue « Accès équipe ».
+  (`#nav-section`, mis à jour par `login.js`), puis la section de la suite en cours ; liens
+  Fonctionnement / Avantages / Démo / Essai gratuit (sur téléphone : seulement « Essai gratuit »), pilule
+  bleue « Accès équipe ».
   La version (`package.json`) est au bas du tiroir de connexion. (Le panneau « Sécurité » a été
   retiré en 0.10.1 : la sécurité est documentée pour l'équipe, pas affichée aux clients.)
 - *Fond* : la maquette 3D (`scene3d.js`, Three.js) sur le noir : la salle (bar, cuisine et passe,
@@ -98,6 +100,29 @@ police, ni image, ni nom. Une première direction « télémétrie orange » a �
      en bleu ;
   3. **Un seul trajet** : « 12, prête en cuisine » dans l'oreillette, le serveur prend le plateau
      et l'apporte ; l'image « Sans Salas » (zigzag) puis « Avec Salas » (un seul trajet).
+- *La suite de la page* (0.11.0) : après l'histoire, une lecture classique sur fond noir qui recouvre
+  la maquette 3D (la 3D et le moniteur se mettent alors au repos). Cinq sections ; chacune donne son
+  nom à la barre du haut (`data-section`) et ses éléments apparaissent en douceur au défilement
+  (`.revele`, sauf avec « Réduire les animations ») :
+  1. **Le problème** : « En plein service, le serveur passe sa soirée à courir. » et quatre cartes
+     (allers-retours pour rien, bons mal lus, allergies qui se perdent, épuisés appris trop tard) ;
+  2. **La solution** : « Le serveur parle. Salas fait le reste. » et trois piliers (à la voix,
+     vérifié, partagé) ;
+  3. **Étapes** : six cartes, chacune avec un petit dessin animé (SVG + `login.css`) : le serveur
+     dicte (onde), Salas comprend (la phrase devient « Table 12 », « 2 × entrecôte »,
+     « saignante »), Salas vérifie (allergie puis coche verte), le bon part au bar et en cuisine,
+     le serveur est prévenu (« 12 · prête en cuisine »), l'addition se remplit (« Payée ») ;
+  4. **Avantages** : « Plus de clients servis, avec la même équipe. », trois cartes (restaurant,
+     serveur, cuisine et bar) et un encadré **« En préparation »** : le lien avec le logiciel de
+     stock, annoncé comme à venir ;
+  5. **Essai gratuit** : l'offre de lancement (essai gratuit, installation offerte à vie pour les
+     premiers restaurants, hébergé en Europe) et le formulaire « Demander un essai » : restaurant,
+     nom, e-mail, puis téléphone, ville, couverts et message facultatifs, case d'accord, bouton bleu,
+     et le texte sur les données personnelles. Une erreur s'affiche sous le formulaire et place le
+     curseur dans le champ à corriger ; après l'envoi, « Merci, c'est noté. » avec une coche verte.
+  Puis un pied de page : « Revoir le service », « Accès équipe », la version.
+  Les dessins attendent que leur étape soit à l'écran ; avec « Réduire les animations », ils sont
+  posés directement dans leur état final.
 - *Démo* : « Lancer la démo » fait défiler la page toute seule (30 s). Un geste (molette, doigt,
   clavier) ou « Accès équipe » arrête la démo. À la fin : « Démo terminée », « Rejouer » et
   « Accès équipe ».
@@ -241,11 +266,13 @@ tout seul ; **ne jamais utiliser `dangerouslySetInnerHTML`** ni la propriété `
 | les fenêtres (table, format, addition) | `src/composants/Fenetres.jsx` | `DialogueTable`, `DialogueFormat`, `DialogueAddition` |
 | l'écran de connexion de la caisse | `src/composants/Depart.jsx` | `Installation`, `Pin`, `Secours`, `NouveauPin` |
 | l'accueil : titre, textes des chapitres, mesures, tiroir de connexion | `login.html` | `.titre`, `.chapitre`, `.mesures`, `#tiroir` |
+| la suite de l'accueil : problème, solution, étapes, avantages, offre, pied de page | `login.html` (+ `login.css`) | `#probleme`, `#solution`, `#etapes` (dessins `.illu-…`), `#avantages`, `#essai`, `.pied-page` |
+| le formulaire d'essai : champs, règles, messages | `login.html`, `contact.js`, `login.js` | `#contact`, `verifierDemande`, `installerContact` |
 | le récit : jalons du service, caméra, trajets, étiquettes, plan de la salle | `histoire.js` | `JALONS`, `CLES_CAMERA`, `MONDE`, `ROUTES`, `SEQUENCES` |
 | le dessin 3D : couleurs, matières, brouillard, particules, étiquettes | `scene3d.js` | constantes en tête, `creerScene` |
 | le moniteur : phrases dictées, lignes du journal | `hud.js` | `EVENEMENTS`, `AMBIANCE`, `DEMARRAGE` |
 | l'apparence de l'accueil, du tiroir et de l'espace admin (couleurs, polices, tailles) | `login.css` | variables `:root`, `.hud`, `.titre`, `.tiroir`, `.carte` |
-| ce que fait la page : défilement, démo, tiroir, messages d'erreur | `login.js`, `auth.js` | `installerHistoire`, `installerDemo`, `creerTiroir`, `seConnecter`, `entrer`, `traduireErreur` |
+| ce que fait la page : défilement, démo, tiroir, messages d'erreur | `login.js`, `auth.js` | `installerHistoire`, `installerDemo`, `installerRevelation`, `creerTiroir`, `seConnecter`, `entrer`, `traduireErreur` |
 | l'écran Équipe | `src/composants/Equipe.jsx` | `Statistiques`, `Reglages`, `JournalSecurite`, `DialogueCompte`, `DialoguePoste` |
 | ce qui se passe quand on agit (règles, oreillette, carnet) | `src/service.js` | `executer`, `appliquerEtAnnoncer`, `annoncer`, `synchroniser` |
 | une règle du service | `logique.js` | voir `docs/ACTIONS.md` |

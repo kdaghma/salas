@@ -412,6 +412,7 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   let dernier = 0;
   let image = 0;
   let arrete = false;
+  let auRepos = false; // recouverte par la suite de la page : plus aucune image dessinée (batterie)
   const pointeur = { x: 0, y: 0, lx: 0, ly: 0 };
 
   function surPointeur(ev) {
@@ -575,7 +576,7 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   }
 
   function dessiner(ms) {
-    if (arrete) return;
+    if (arrete || auRepos) return;
     const dt = Math.min(0.1, Math.max(0, (ms - dernier) / 1000));
     dernier = ms;
     temps += dt;
@@ -587,7 +588,7 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
 
   // Animations réduites : on ne dessine que lorsque quelque chose change
   function reveiller() {
-    if (arrete || animer) return;
+    if (arrete || animer || auRepos) return;
     cancelAnimationFrame(image);
     image = requestAnimationFrame(dessiner);
   }
@@ -618,6 +619,15 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   return {
     definirProgression(valeur) { pCible = limiter(valeur); if (!animer) p = pCible; reveiller(); },
     redimensionner() { ajusterVue(); reveiller(); },
+    // Au repos (la scène est cachée) : on n'appelle plus requestAnimationFrame ; au réveil, on repart
+    // de l'instant présent (pas de saut d'animation)
+    suspendre(oui) {
+      oui = Boolean(oui);
+      if (arrete || oui === auRepos) return;
+      auRepos = oui;
+      cancelAnimationFrame(image);
+      if (!oui) { dernier = performance.now(); image = requestAnimationFrame(dessiner); }
+    },
     arreter,
   };
 }

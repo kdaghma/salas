@@ -82,6 +82,10 @@ Détail du fonctionnement : [CARNET.md](CARNET.md).
 - **Aucun accès direct à la base depuis un téléphone.** Les tables ont la RLS activée **sans
   aucune règle**, les droits sont retirés aux rôles `anon` et `authenticated`, et les fonctions SQL
   ne sont exécutables que par `service_role`. Testé dans `tests/sql.mjs` (« permission denied »).
+- **Aucun accès automatique aux nouvelles tables** (`auto_expose_new_tables: false` dans
+  `supabase/config.jsonc`) : une table oubliée n'est jamais ouverte par erreur. Chaque migration
+  donne elle-même ses droits, et `service_role` (le serveur Vercel) ne reçoit que ceux du carnet,
+  pas la table `profils` dont il n'a pas besoin (moindre privilège, testé en jouant ce rôle).
 - **La clé secrète Supabase reste dans Vercel.** La réponse de `/api/carnet` ne contient que
   l'adresse du projet et la clé publique. Une clé secrète mise par erreur dans la variable
   publique (même valeur, `sb_secret_…`, ou ancienne clé `service_role`) n'est jamais envoyée
@@ -107,7 +111,7 @@ Détail du fonctionnement : [CARNET.md](CARNET.md).
   demander les données d'un autre restaurant.
 - **Erreurs** : le détail des erreurs Supabase reste dans les journaux Vercel ; le téléphone reçoit
   « Carnet commun indisponible ».
-- **RGPD** : données en région Paris, aucun audio stocké, messages effacés après 7 jours,
+- **RGPD** : données en Europe (projet à Francfort, eu-central-1), aucun audio stocké, messages effacés après 7 jours,
   services fermés après 90 jours (`carnet_nettoyer`). Le nom de la personne n'est gardé que là où
   il sert (qui a ouvert la table, qui a confirmé une allergie, qui a encaissé) : aucun classement
   ni suivi des employés.
@@ -183,7 +187,8 @@ de passe. Rien n'y est confidentiel, et rien n'y parle à un service extérieur.
   n'est pas affiché aux visiteurs (panneau « Sécurité » retiré en 0.10.1) : il reste dans ce
   document, pour l'équipe ; la page n'offre ainsi aucune carte des défenses à un attaquant.
 - **Pas de ressources gaspillées** : résolution plafonnée (×2), moins de particules sur écran
-  tactile, rendu à la demande avec « Réduire les animations », démo qui ne saute pas quand l'onglet
+  tactile, rendu à la demande avec « Réduire les animations », 3D et moniteur **au repos** dès que la
+  suite de la page les recouvre (0.11.0 : plus aucune image calculée), démo qui ne saute pas quand l'onglet
   dort, journal du moniteur borné à 6 lignes, perte du contexte WebGL gérée (la 3D se retire, la
   page continue), libération des ressources à l'arrêt (`dispose`). Sans WebGL, Three.js n'est même
   pas téléchargé.
@@ -192,6 +197,48 @@ de passe. Rien n'y est confidentiel, et rien n'y parle à un service extérieur.
   `target="_blank"`).
 - **Version affichée** : le bas du tiroir de connexion montre la version de l'application (`package.json`), pas
   celle de ses dépendances.
+
+### Formulaire d'essai gratuit (0.11.0 ; failles 1 à 10, 21 à 23, 28, 30, 31, 33, 39, 106, 113, 129)
+Le bas de l'accueil porte un formulaire public « Demander un essai » : n'importe qui peut l'envoyer.
+Il ne donne accès à rien ; il faut seulement qu'il ne serve ni à polluer la base, ni à attaquer
+le directeur qui lira les demandes, ni à fuiter des données.
+- **Trois contrôles, le navigateur ne fait pas foi** : les règles sont dans `contact.js` (longueurs,
+  format de l'e-mail identique à la connexion, téléphone, liste fermée des couverts, case d'accord
+  qui doit valoir exactement `true`). La page les applique pour aider la personne ;
+  `api/contact.js` les **réapplique** toujours ; la table les vérifie une troisième fois
+  (contraintes `check` de la migration `…_demandes_essai.sql`).
+- **Seulement les colonnes prévues** : seule la demande nettoyée part vers Supabase. Les champs en
+  trop (`role`, `traitee`, `__proto__`…) sont ignorés, et les objets sont lus avec `Object.hasOwn`
+  (un accord venu du prototype ne compte pas, testé).
+- **Caractères piégés** : les caractères de contrôle, de largeur nulle et d'**inversion du sens
+  d'écriture** sont retirés (un nom ne peut pas s'afficher autrement qu'il n'est écrit). Les champs
+  courts ne peuvent pas commencer par `=`, `+`, `-` ou `@` (**injection de formule** quand les
+  demandes sont exportées vers un tableur). Le message libre peut en contenir : un export des
+  demandes doit passer par `celluleCSV`.
+- **Droits minimaux dans la base** : la clé secrète (Vercel) peut **seulement ajouter** une demande,
+  et seulement dans les colonnes du formulaire : ni lire, ni modifier, ni effacer, ni antidater, ni
+  cocher « traitée » (droits par colonne, testés sur une vraie base). Les clés publiques n'ont aucun
+  droit et la RLS est activée sans règle : la table est invisible depuis un navigateur. Le
+  directeur lit les demandes dans le tableau de bord Supabase.
+- **Robots et abus** : champ caché « piège » (hors tabulation, caché aux lecteurs d'écran) et délai
+  minimum depuis l'ouverture de la page (`DELAI_MIN`) ; un robot reçoit « merci » mais **rien n'est
+  enregistré** (il n'apprend pas qu'il est repéré). Limite de **5 envois par minute et par
+  adresse** (`LIMITE_CONTACT_PAR_MINUTE`), corps de 8 Ko au plus, JSON seulement. La règle « Rate
+  limit » du pare-feu Vercel (voir MAINTENANCE.md) protège toutes les instances.
+- **Autre site** : un formulaire posé ailleurs ne peut pas envoyer de demande avec le navigateur
+  de ses visiteurs : une origine différente est refusée (403), et un envoi de formulaire HTML
+  classique (pas en JSON) aussi (415).
+- **Aucun détail interne** : en cas de refus de Supabase, le navigateur reçoit un message générique ;
+  le journal Vercel note le code d'erreur **sans** le contenu de la demande (testé).
+- **Données personnelles (RGPD)** : on ne demande que le nécessaire (nom, restaurant, e-mail ;
+  téléphone, ville, couverts et message facultatifs), avec une **case d'accord jamais pré-cochée** ;
+  le texte sous le bouton dit à quoi servent les données, où elles sont (Europe, Supabase Francfort)
+  et combien de temps elles restent (trois ans au plus après le dernier échange, durée de la CNIL
+  pour la prospection). À faire par le directeur : effacer les demandes trop anciennes, et effacer
+  une demande dès que la personne le demande.
+- **Page** : textes fixes dans `login.html`, messages affichés par `textContent`, aucun style posé par
+  script (la page change des classes : `.revelation`, `.vu`, `.apres-histoire`). La CSP n'a pas
+  changé : l'envoi va vers le site lui-même (`connect-src 'self'`).
 
 ### En-têtes et publication (failles 35 à 38, 137, 143, 147)
 `vercel.json` ajoute à chaque page les en-têtes suivants :
@@ -289,13 +336,15 @@ Restent à traiter (prochaine étape : l'équipe dans le carnet commun) :
 - [ ] Une nouvelle ressource externe (police, script, API) est-elle vraiment nécessaire ? Sinon la CSP la bloquera, et c'est voulu.
 - [ ] Aucun attribut `style="…"` ni `style={…}` ajouté (la CSP les bloque) : utiliser une classe de `styles.css`.
 - [ ] Une nouvelle opération ou un nouveau champ envoyé au carnet est-il contrôlé par `operationPropre` (`api/_carnet.js`) ?
-- [ ] Une nouvelle table SQL a-t-elle la RLS activée et ses droits retirés à `anon` / `authenticated` ? Une nouvelle fonction SQL a-t-elle son `revoke execute` ?
+- [ ] Une nouvelle table SQL est-elle dans une **nouvelle** migration (`npx supabase migration new`), avec la RLS activée, ses droits retirés à `anon` / `authenticated` et, si le serveur s'en sert, donnés explicitement à `service_role` ? Une nouvelle fonction SQL a-t-elle son `revoke execute` ?
+- [ ] Aucun secret dans `supabase/config.jsonc` (seulement `env(NOM)`) ni dans un fichier suivi par git (`.env.local` est ignoré) ?
 - [ ] Rien de secret ne passe par le canal temps réel ni dans la réponse de `/api/carnet` ?
 - [ ] Un nouvel export de données neutralise-t-il les formules (`celluleCSV`) ?
 - [ ] Un nouvel événement sensible (connexion, droits, réglages) est-il noté dans le journal de sécurité, sans secret ?
 - [ ] Un nouveau texte de l'accueil (moniteur, étiquette 3D) vient-il d'une constante du code et s'affiche-t-il sans HTML (`textContent` ou dessin sur canvas) ?
 - [ ] Une nouvelle dépendance de l'accueil (script, police, image) est-elle embarquée dans le site, en version exacte, et `npm audit` reste-t-il à 0 ? Jamais de CDN.
-- [ ] Un chiffre ou une promesse affichés sur la page publique sont-ils mesurés ou vérifiables dans le code ?
+- [ ] Un chiffre ou une promesse affichés sur la page publique sont-ils mesurés ou vérifiables dans le code ? Ce qui n'existe pas encore est-il marqué « En préparation » ?
+- [ ] Un nouveau champ d'un formulaire public est-il borné dans `contact.js` **et** par une contrainte de la table, et donné à `service_role` colonne par colonne ?
 - [ ] Une nouvelle lecture de Supabase depuis le navigateur passe-t-elle par la clé publique et une règle RLS qui limite aux lignes de la personne ? Aucun droit d’écriture sur `profils` ?
 - [ ] Une nouvelle redirection va-t-elle vers une page d’une liste fixe (jamais une adresse lue dans l’URL) ?
 - [ ] Aucun mot de passe ni jeton n’est écrit dans le stockage, l’adresse ou un journal (seule la session de `auth.js`) ?

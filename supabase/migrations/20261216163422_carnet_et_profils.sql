@@ -1,7 +1,11 @@
 -- =====================================================================
 -- Carnet commun de l'assistant de salle (Supabase / PostgreSQL 15+)
--- À coller UNE fois dans Supabase > SQL Editor > New query > Run.
+-- Première migration (ancien supabase/schema.sql) : envoyée au projet par
+--   npx supabase db push --remote
+-- (ou, à défaut, collée dans Supabase > SQL Editor > New query > Run).
 -- Le script peut être relancé sans danger (il ne supprime aucune donnée).
+-- Les changements suivants vont dans de NOUVELLES migrations (npx supabase migration new <nom>) :
+-- ne jamais modifier une migration déjà envoyée.
 --
 -- Principe :
 --   - Le carnet NOTE ; il ne décide rien. Les règles sont dans logique.js,
@@ -305,6 +309,15 @@ revoke execute on function carnet_lire(text, uuid, bigint, bigint, bigint, int) 
 revoke execute on function carnet_appliquer(uuid, int, jsonb, jsonb, jsonb, jsonb, text, text, jsonb) from public, anon, authenticated;
 revoke execute on function carnet_nettoyer()               from public, anon, authenticated;
 revoke execute on function carnet_nouveau_service(text)    from public, anon, authenticated;
+
+-- Le serveur Vercel (clé secrète = rôle service_role) a besoin de lire et d'écrire les tables du
+-- carnet : les fonctions ci-dessus s'exécutent avec SES droits. Le projet est réglé pour ne donner
+-- aucun accès automatique aux nouvelles tables (« Grant API access to new tables automatically »
+-- décoché) : on donne donc ces droits ici, explicitement, à service_role seulement.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on restaurants, services, evenements, encaissements, messages, actions_appliquees to service_role;
+grant select on v_tables, v_lignes_commande, v_epuises to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 grant execute on function carnet_lire(text, uuid, bigint, bigint, bigint, int) to service_role;
 grant execute on function carnet_appliquer(uuid, int, jsonb, jsonb, jsonb, jsonb, text, text, jsonb) to service_role;

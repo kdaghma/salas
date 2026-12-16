@@ -22,9 +22,13 @@ restaurant) et le moniteur le dit : pastille « SIMULATION ».
 
 ## Mettre en place (une seule fois, environ 10 minutes)
 
-Il faut d'abord le projet Supabase et `supabase/schema.sql`, comme expliqué dans
-[CARNET.md](CARNET.md), étapes 1 et 2. **Si le script a été lancé avant la 0.9.0, il faut le
-relancer** : il ajoute la table `profils` et n'efface rien.
+Il faut d'abord le projet Supabase et ses tables (`supabase/migrations/`), comme expliqué dans
+[CARNET.md](CARNET.md), étapes 1 et 2.
+
+**Les étapes 1 à 3 ci-dessous sont déjà écrites dans `supabase/config.jsonc`** (0.10.2) : `npx
+supabase config diff` montre ce qui changerait, `npx supabase config push` les envoie (voir
+[MAINTENANCE.md](MAINTENANCE.md), « Base de données Supabase »). Les faire à la main seulement
+sans l'outil Supabase.
 
 1. **Fermer les inscriptions libres.** Dans Supabase, aller dans Authentication → Sign In /
    Providers et décocher « Allow new users to sign up ». Seul le responsable crée les comptes.
@@ -37,7 +41,7 @@ relancer** : il ajoute la table `profils` et n'efface rien.
 
    Les liens « mot de passe oublié » et les invitations ramènent alors sur la page de connexion.
 3. **Mot de passe.** Dans Authentication → Sign In / Providers → Email, mettre « Minimum password
-   length » à **8** au moins. La page demande déjà 8 caractères, mais la règle compte surtout chez
+   length » à **8** au moins, et « Password requirements » sur lettres et chiffres. La page demande déjà 8 caractères, mais la règle compte surtout chez
    Supabase.
 4. **E-mails.** L'envoi d'e-mails intégré à Supabase sert seulement aux essais : il envoie très
    peu d'e-mails par heure, et seulement aux membres de l'équipe du projet Supabase. Pour que
@@ -125,7 +129,8 @@ absente, le texte, le moniteur et la connexion fonctionnent, et Three.js n'est p
 | `auth.js` | Appels à Supabase Auth avec `fetch`, sans bibliothèque ; session ; messages d'erreur en français |
 | `admin.html`, `admin.js` | Espace responsable : pour l'instant l'accueil, l'accès à la caisse et la déconnexion |
 | `api/config.js` | Donne à la page l'adresse Supabase et la clé publique (`/api/config`) |
-| `supabase/schema.sql` | Table `profils` et sa règle RLS |
+| `supabase/migrations/` | Table `profils` et sa règle RLS |
+| `supabase/config.jsonc` | Réglages de connexion : inscriptions fermées, mot de passe de 8 caractères, adresses de retour |
 
 1. La page demande `/api/config`, qui renvoie l'adresse et la clé publique, jamais la clé secrète.
 2. Elle envoie l'e-mail et le mot de passe à Supabase Auth (`/auth/v1/token`), qui répond avec une
@@ -146,7 +151,9 @@ Ce qui est gardé sur l'appareil (localStorage) :
   Il ne contient que `1`, jamais un nom ni un mot de passe.
 
 **Modifier la présentation** (voir aussi [INTERFACE.md](INTERFACE.md), « Où modifier quoi »)
-- Les **textes** (titre, trois chapitres, trois mesures) sont dans `login.html`.
+- Les **textes** (titre, trois chapitres, trois mesures, puis les sections de la suite : problème,
+  solution, étapes, avantages, offre) sont dans `login.html`. Les règles du formulaire d'essai sont
+  dans `contact.js` (voir SECURITE.md, « Formulaire d'essai »).
 - Le **scénario** est dans `histoire.js`, écrit une seule fois pour tout le monde :
   - `JALONS` : à quelle progression (0 à 1) chaque moment du service a lieu. La 3D (étiquettes,
     serveur, caméra) et le journal du moniteur (`hud.js`) s'appuient sur les mêmes valeurs, donc
@@ -213,7 +220,7 @@ Le détail est dans [SECURITE.md](SECURITE.md), section « Page de connexion ».
 |---|---|
 | « La connexion n'est pas encore configurée » | Ajouter `SUPABASE_URL` et `SUPABASE_ANON_KEY` dans Vercel (clé **publique**), puis redéployer |
 | « Profil introuvable — contactez votre responsable » | Ajouter sa ligne dans `profils` avec un rôle valable (SQL plus haut) |
-| « La table « profils » n'existe pas encore » | Relancer `supabase/schema.sql` dans SQL Editor |
+| « La table « profils » n'existe pas encore » | Envoyer les migrations : `npx supabase db push --remote` |
 | L'e-mail « mot de passe oublié » n'arrive pas | Brancher le service d'envoi (étape 4) ; regarder les courriers indésirables |
 | Le lien ouvre la caisse au lieu de « Nouveau mot de passe » | Site URL et Redirect URLs doivent finir par `/login.html` (étape 2) |
 | Toujours renvoyé sur la même page | Une session est ouverte : `login.html?sortie` pour changer de compte |

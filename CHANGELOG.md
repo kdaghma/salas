@@ -3,6 +3,105 @@
 Chaque modification ajoute une entrée **en haut** de ce fichier, avec ce qui change pour la
 personne qui utilise l'appli, puis les fichiers touchés.
 
+## 0.11.0 · 16/12/2026 · Page de présentation complète et formulaire « Demander un essai »
+
+**Ce qui change** (voir [docs/INTERFACE.md](docs/INTERFACE.md), « Les écrans »)
+- Après l'histoire en 3D, l'accueil continue comme une vraie page de présentation, sur fond noir :
+  **le problème** (le serveur passe sa soirée à courir : allers-retours, bons mal lus, allergies
+  perdues, épuisés appris trop tard), **la solution** (« Le serveur parle. Salas fait le reste. »),
+  **le fonctionnement en six étapes**, chacune avec un petit dessin animé (le serveur dicte, Salas
+  comprend, vérifie, envoie au bar et en cuisine, prévient le bon serveur, l'addition se remplit),
+  **les avantages** pour le restaurant (plus de couverts sans agrandir l'équipe), le serveur, la
+  cuisine et le bar, puis **l'offre de lancement** : essai gratuit, installation offerte à vie pour
+  les premiers restaurants.
+- **Formulaire « Demander un essai »** : restaurant, nom, e-mail (téléphone, ville, couverts et
+  message facultatifs) et une case d'accord. Les erreurs s'affichent sous le formulaire et placent
+  le curseur dans le champ à corriger ; après l'envoi, « Merci, c'est noté. ». Les demandes arrivent
+  dans Supabase, table `demandes_essai` (Table Editor), à cocher « traitée » une fois rappelé.
+- Le lien avec un **logiciel de stock** est annoncé honnêtement comme **« En préparation »** : la
+  cuisine et le bar sont déjà reliés à la salle, la transmission des ruptures au logiciel de stock
+  reste à faire.
+- La barre du haut nomme la section en cours (Le problème, La solution, Étapes, Avantages, Essai
+  gratuit) et propose « Essai gratuit » sur téléphone ; liens Fonctionnement / Avantages / Démo /
+  Essai gratuit sur ordinateur. Un lien partagé vers `login.html#essai` ouvre directement l'offre.
+- Batterie : dès que la suite de la page recouvre la 3D, la maquette et le moniteur se mettent au
+  repos (plus aucune image calculée) ; ils repartent quand on remonte.
+- « Réduire les animations » : tout est visible tout de suite, les dessins sont posés dans leur état
+  final.
+
+**Sécurité** (voir [docs/SECURITE.md](docs/SECURITE.md), « Formulaire d'essai gratuit »)
+- Règles dans `contact.js`, appliquées par la page **et** réappliquées par le serveur ; la table les
+  vérifie une troisième fois. Seules les colonnes prévues partent vers la base (champs en trop et
+  `__proto__` ignorés, `Object.hasOwn`).
+- Caractères invisibles et d'inversion du sens d'écriture retirés ; pas de formule de tableur
+  (`=`, `+`, `-`, `@`) en tête des champs courts.
+- La clé secrète ne peut **qu'ajouter** une demande, colonne par colonne : ni lire, ni modifier, ni
+  effacer, ni antidater, ni cocher « traitée ». Clés publiques : aucun droit, RLS activée sans
+  règle.
+- Anti-robots (champ piège, délai minimum ; le robot reçoit « merci » mais rien n'est enregistré),
+  5 envois par minute et par adresse (`LIMITE_CONTACT_PAR_MINUTE`), 8 Ko au plus, JSON seulement,
+  autre origine refusée, aucun détail interne renvoyé ni de donnée personnelle dans les journaux.
+- RGPD : case d'accord jamais pré-cochée, données minimales, hébergement en Europe, durée de
+  conservation affichée (trois ans au plus après le dernier échange).
+- La CSP ne change pas ; aucune ressource extérieure ajoutée.
+
+**Vérifié** : `npm test` (63 tests + 19 tests de la base, dont les attaques du formulaire, les
+droits de la table et la mise au repos de la 3D), `npm run build`, `npm audit` (0), et un scénario
+Chrome de 22 étapes sous la CSP de production (téléphone, ordinateur, animations réduites) : chaque
+section nomme la barre, la 3D se met au repos et se réveille, envoi vide et sans accord refusés,
+envoi correct enregistré avec les seules colonnes prévues, lien `#essai` partagé, aucune erreur ni
+violation de CSP.
+
+**À faire avant la mise en ligne** : envoyer la nouvelle table au projet Supabase
+(`npx supabase db push --remote`, après accord). Sans elle, le formulaire répond « Envoi impossible
+pour le moment ».
+
+**Fichiers** : `login.html`, `login.css`, `login.js`, `contact.js` (nouveau), `api/contact.js`
+(nouveau), `supabase/migrations/20261216174036_demandes_essai.sql` (nouveau), `hud.js`,
+`scene3d.js`, `tests/test.mjs`, `tests/sql.mjs`, `package.json`, `package-lock.json`, `README.md`,
+`docs/INTERFACE.md`, `docs/SECURITE.md`, `docs/ARCHITECTURE.md`, `docs/MAINTENANCE.md`,
+`docs/CONNEXION.md`.
+
+## 0.10.2 · 16/12/2026 · Supabase piloté depuis le code (outil Supabase, migrations, réglages)
+
+**Ce qui change** (rien de visible dans l'appli ; voir [docs/MAINTENANCE.md](docs/MAINTENANCE.md),
+« Base de données Supabase »)
+- Le projet est relié au projet Supabase « kdaghma's Project » (Francfort, en Europe) avec l'outil
+  officiel Supabase (`npx supabase`, installé avec `npm install`, version exacte).
+- **`supabase/schema.sql` devient la première migration** (`supabase/migrations/…_carnet_et_profils.sql`,
+  même contenu, toujours relançable sans danger). Les prochaines tables (mot d'activation,
+  formulaire de contact) seront de nouvelles migrations, envoyées par `npx supabase db push`.
+- **Les réglages de connexion sont dans le code** (`supabase/config.jsonc`) au lieu d'être cochés
+  à la main : inscriptions libres fermées, mot de passe de 8 caractères au moins **avec lettres et
+  chiffres** (ce que la page de connexion annonçait déjà), adresse confirmée, une minute entre deux e-mails, liens des e-mails vers
+  `https://salas-seven-omega.vercel.app/login.html` (et `localhost` pour les essais).
+- `.env.local` (jamais envoyé sur GitHub) porte l'adresse et la clé publique pour les essais sur le
+  PC ; la clé secrète y est laissée vide, à coller à la main.
+
+**Sécurité**
+- **Correction** : le projet ne donne aucun accès automatique aux nouvelles tables (comme le demande
+  la doc). Le serveur Vercel n'aurait alors pas eu le droit de lire ses propres tables du carnet :
+  la migration lui donne maintenant ces droits explicitement, et **seulement** ceux-là (pas la
+  table `profils`).
+- `auto_expose_new_tables: false` : une table oubliée n'est jamais ouverte par erreur.
+- Rien n'est envoyé au projet en ligne sans accord, après un essai à blanc. **Envoyé le 16/12/2026
+  avec l'accord du directeur** : la migration (les tables existaient déjà, rien n'a été effacé) et
+  exactement 5 réglages de connexion (inscriptions, longueur et contenu du mot de passe, adresse du
+  site, adresses de retour). Les autres valeurs par défaut du fichier ont été alignées sur le projet
+  pour ne rien changer d'autre. Vérifié ensuite : base à jour, la clé publique ne lit aucune table
+  ni fonction (« permission denied »), inscription libre fermée.
+
+**Tests** : 58 + 17. Les tests SQL rejouent toutes les migrations dans l'ordre (deux fois, pour
+vérifier qu'elles sont relançables). Nouveau test : le serveur Vercel, avec ses seuls droits (rôle
+`service_role`), lit, écrit et ouvre un service, mais ne lit pas les profils. Vérifié en retirant
+les droits : le test échoue (« permission denied »).
+
+**Fichiers** : `supabase/migrations/20261216163422_carnet_et_profils.sql` (ancien
+`supabase/schema.sql`), `supabase/config.jsonc`, `supabase/.gitignore`, `supabase/README.md`
+(nouveaux), `tests/sql.mjs`, `auth.js`, `api/config.js`, `api/_carnet.js` (commentaires et un
+message), `package.json`, `package-lock.json`, `README.md`, `CLAUDE.md`, `docs/MAINTENANCE.md`,
+`docs/CARNET.md`, `docs/CONNEXION.md`, `docs/ARCHITECTURE.md`, `docs/SECURITE.md`.
+
 ## 0.10.1 · 16/12/2026 · Accueil : le serveur prend la commande à la table, panneau « Sécurité » retiré
 
 **Ce que voit la personne qui ouvre le site**

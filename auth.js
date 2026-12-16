@@ -7,7 +7,7 @@
 //   - Le mot de passe n'est JAMAIS gardé : il part une seule fois vers Supabase, puis le champ
 //     est vidé. Seule la session (jetons signés par Supabase, à durée limitée) est gardée.
 //   - Le rôle est lu dans la table « profils », protégée par RLS : chacun ne lit que sa ligne
-//     et personne ne peut modifier son propre rôle (supabase/schema.sql).
+//     et personne ne peut modifier son propre rôle (supabase/migrations/).
 //   - Redirections vers une liste FIXE de pages : aucune adresse venue de l'extérieur.
 
 // Rôle → page d'arrivée. Tout rôle absent de cette liste est refusé.
@@ -40,7 +40,7 @@ export function traduireErreur(statut, corps) {
   if (code === "user_banned") return "Ce compte est désactivé. Parlez-en à votre responsable.";
   if (code === "weak_password") return `Mot de passe trop faible : ${MDP_MIN} caractères minimum, avec lettres et chiffres.`;
   if (code === "same_password") return "Choisissez un mot de passe différent de l'ancien.";
-  if (code === "PGRST205" || code === "42P01") return "La table « profils » n'existe pas encore : lancez supabase/schema.sql dans Supabase.";
+  if (code === "PGRST205" || code === "42P01") return "La table « profils » n'existe pas encore : envoyez les migrations Supabase (voir docs/CONNEXION.md).";
   if (statut === 429 || code.startsWith("over_")) return "Trop d'essais. Attendez quelques minutes puis réessayez.";
   if (statut === 401 || statut === 403) return "Session expirée. Reconnectez-vous.";
   if (statut >= 500) return "Le service de connexion ne répond pas. Réessayez dans un instant.";
