@@ -26,11 +26,13 @@ Ce que fait cette version :
   serveur réapplique les règles avant d'écrire (il fait foi). **Mode hors ligne** : les actions
   attendent et partent au retour du réseau. « Plat prêt » n'est dit **qu'au serveur de la table**.
   Voir [docs/CARNET.md](docs/CARNET.md).
-- **Page de connexion par compte** (`login.html`) : e-mail et mot de passe (Supabase), puis
-  redirection selon le rôle : `admin` vers l'espace responsable, `serveur`, `barman` et `cuisine`
-  vers la caisse. « Mot de passe oublié » par e-mail, messages d'erreur clairs, déjà connecté =
-  redirigé directement. Présentation animée en 3D au défilement (serveurs qui se déplacent, plateau
-  qui apporte le formulaire), pensée pour iPhone. Voir [docs/CONNEXION.md](docs/CONNEXION.md).
+- **Accueil et connexion par compte** (`login.html`, refondus en 0.10.0) : une vitrine « salle de
+  contrôle » (maquette 3D de la salle, moniteur vocal simulé, trois chapitres au défilement, **mode
+  démo** sans compte), puis la connexion dans un tiroir : e-mail et mot de passe (Supabase) et
+  redirection selon le rôle (`admin` vers l'espace responsable, `serveur`, `barman` et `cuisine`
+  vers la caisse). « Mot de passe oublié » par e-mail, messages d'erreur clairs, déjà connecté =
+  redirigé directement. Pensé pour iPhone ; polices et 3D embarquées (aucune ressource extérieure).
+  Voir [docs/CONNEXION.md](docs/CONNEXION.md).
 - **Sécurité** : code PIN de 6 chiffres et **code de secours** pour le directeur, verrouillage automatique, journal de sécurité, limite de débit sur l'API, CSP stricte. Détail dans [docs/SECURITE.md](docs/SECURITE.md).
 
 Sans Supabase configuré, l'appli fonctionne seule sur chaque téléphone. L'équipe (comptes,
@@ -55,7 +57,8 @@ base Supabase (Paris).
 | Fichier | Rôle |
 |---|---|
 | `index.html`, `src/` | L'interface React (`src/composants/` : les écrans ; `src/service.js` : ce qui se passe quand on agit) |
-| `login.html`, `login.css`, `login.js`, `auth.js` | La page de connexion par compte (sans React) et la connexion à Supabase Auth |
+| `login.html`, `login.css`, `login.js`, `auth.js` | L'accueil et la connexion par compte (sans React) et la connexion à Supabase Auth |
+| `histoire.js`, `hud.js`, `scene3d.js` | Le récit de l'accueil (pur, testé), le moniteur simulé, la maquette 3D (Three.js, chargée à la demande) |
 | `admin.html`, `admin.js` | L'espace responsable (rôle `admin`) |
 | `styles.css` | Le style (caisse sombre) |
 | `logique.js` | Les règles du service (testables sans navigateur ni IA) |
@@ -68,9 +71,9 @@ base Supabase (Paris).
 | `api/_commun.js` | Code d'accès, limite de débit, erreurs génériques (non publié comme adresse) |
 | `supabase/schema.sql` | Les tables du carnet, la table `profils` et leur sécurité (à lancer dans Supabase) |
 | `public/carte-exemple.csv` | Une carte de 20 produits pour tester |
-| `tests/test.mjs`, `tests/sql.mjs` | 48 tests automatiques + 16 tests de la base |
+| `tests/test.mjs`, `tests/sql.mjs` | 59 tests automatiques + 16 tests de la base |
 | `vercel.json` / `.vercelignore` | Compilation et en-têtes de sécurité / fichiers jamais publiés |
-| `vite.config.js`, `package.json` | Compilation de l'interface, dépendances (versions figées) |
+| `vite.config.js`, `package.json` | Compilation de l'interface, dépendances (versions figées : React, Three.js, polices) |
 | `docs/` | Documentation complète (architecture, actions, interface, carnet, maintenance, sécurité) |
 | `CHANGELOG.md` | Historique des versions |
 | `CLAUDE.md` | Règles de maintenance du projet |

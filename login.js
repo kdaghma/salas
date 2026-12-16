@@ -40,6 +40,9 @@ function installerHistoire() {
   const plateau = $("histoire");
   const chapitres = [...document.querySelectorAll(".chapitre")];
   const rails = [...document.querySelectorAll(".rail progress")];
+  const section = $("nav-section"); // la barre du haut indique le chapitre en cours
+  // Nom d'un chapitre : son mot en gras, sans le point final
+  const nomDe = (c) => (c.querySelector("strong")?.textContent ?? "").replace(/\.$/, "");
   let course = 1;   // distance de défilement qui correspond à p = 1
   let demande = 0;
   let courant = -1;
@@ -55,6 +58,7 @@ function installerHistoire() {
     if (index !== courant) {
       courant = index;
       chapitres.forEach((c, i) => c.classList.toggle("actif", i === index));
+      if (chapitres[index]) section.textContent = nomDe(chapitres[index]);
     }
     rails.forEach((r, i) => { r.value = limiter(p * NB_CHAPITRES - i); }); // l'avancement de chaque chapitre
     racine.classList.toggle("defile", window.scrollY > 24);

@@ -16,47 +16,47 @@ const GENRES = Object.freeze({ ok: "ok", pret: "pret", cours: "cours", alerte: "
 // Ce qui se passe à chaque jalon : une phrase dite ou entendue, et des lignes de journal
 export const EVENEMENTS = Object.freeze([
   { p: JALONS.voix, voix: { sens: ">", texte: "Table 12 : deux entrecôtes saignantes, deux cafés. Allergie arachide.", vitesse: 38 },
-    lignes: [{ id: "SALA", message: "ÉCOUTE · SERVEUR A", statut: "EN LIGNE", genre: "cours" }] },
+    lignes: [{ id: "Salas", message: "écoute le serveur A", statut: "En ligne", genre: "cours" }] },
   { p: JALONS.ordre, lignes: [
-    { id: "TBL-12", message: "COMMANDE VOCALE", statut: "REÇUE", genre: "ok" },
-    { id: "TBL-12", message: "ALLERGIE ARACHIDE", statut: "À CONFIRMER", genre: "alerte" },
+    { id: "Table 12", message: "commande vocale", statut: "Reçue", genre: "ok" },
+    { id: "Table 12", message: "allergie arachide", statut: "À confirmer", genre: "alerte" },
   ] },
   { p: JALONS.envoye, lignes: [
-    { id: "TBL-12", message: "ALLERGIE ARACHIDE", statut: "CONFIRMÉE", genre: "ok" },
-    { id: "TBL-12", message: "→ CUISINE · BAR", statut: "ENVOYÉ", genre: "ok" },
+    { id: "Table 12", message: "allergie arachide", statut: "Confirmée", genre: "ok" },
+    { id: "Table 12", message: "bar et cuisine", statut: "Envoyé", genre: "ok" },
   ] },
   { p: JALONS.enCours, lignes: [
-    { id: "BAR-02", message: "2× CAFÉ", statut: "EN COURS", genre: "cours" },
-    { id: "CUI-01", message: "2× ENTRECÔTE", statut: "EN COURS", genre: "cours" },
+    { id: "Bar", message: "2 cafés", statut: "En cours", genre: "cours" },
+    { id: "Cuisine", message: "2 entrecôtes", statut: "En cours", genre: "cours" },
   ] },
-  { p: JALONS.barPret, lignes: [{ id: "BAR-02", message: "2× CAFÉ", statut: "PRÊT", genre: "pret" }] },
-  { p: JALONS.cuisinePret, lignes: [{ id: "CUI-01", message: "2× ENTRECÔTE", statut: "PRÊT", genre: "pret" }] },
+  { p: JALONS.barPret, lignes: [{ id: "Bar", message: "2 cafés", statut: "Prêt", genre: "pret" }] },
+  { p: JALONS.cuisinePret, lignes: [{ id: "Cuisine", message: "2 entrecôtes", statut: "Prêt", genre: "pret" }] },
   { p: JALONS.alerte, voix: { sens: "<", texte: "12, prête en cuisine.", vitesse: 46 },
-    lignes: [{ id: "SRV-A", message: "ALERTE TBL-12", statut: "ÉMISE", genre: "pret" }] },
-  { p: JALONS.plateau, lignes: [{ id: "SRV-A", message: "PLATEAU · BAR + PASSE", statut: "PRIS", genre: "ok" }] },
-  { p: JALONS.servi, lignes: [{ id: "SRV-A", message: "→ TBL-12", statut: "SERVI", genre: "ok" }] },
+    lignes: [{ id: "Serveur A", message: "alerte table 12", statut: "Émise", genre: "pret" }] },
+  { p: JALONS.plateau, lignes: [{ id: "Serveur A", message: "plateau bar + passe", statut: "Pris", genre: "ok" }] },
+  { p: JALONS.servi, lignes: [{ id: "Table 12", message: "plateau servi", statut: "Terminé", genre: "ok" }] },
 ]);
 
 // Au chargement (et chaque fois qu'on remonte tout en haut), le moniteur « démarre » : la page a
 // l'air vivante avant le premier défilement
 export const DEMARRAGE = Object.freeze([
-  { id: "SALA", message: "MICRO PRÊT", statut: "EN LIGNE", genre: "ok" },
-  { id: "SYNC", message: "SALLE · BAR · CUISINE", statut: "OK", genre: "ok" },
-  { id: "CARNET", message: "SERVICE DU SOIR", statut: "OUVERT", genre: "ok" },
+  { id: "Salas", message: "micro prêt", statut: "En ligne", genre: "ok" },
+  { id: "Synchro", message: "salle, bar et cuisine", statut: "OK", genre: "ok" },
+  { id: "Carnet", message: "service du soir", statut: "Ouvert", genre: "ok" },
 ]);
 
 // Lignes « d'ambiance » entre deux événements : la salle continue de vivre
 export const AMBIANCE = Object.freeze([
-  { id: "TBL-07", message: "ADDITION PAR PART", statut: "OK", genre: "ok" },
-  { id: "TBL-14", message: "1× CAFÉ → BAR", statut: "ENVOYÉ", genre: "ok" },
-  { id: "BAR-02", message: "1× MOJITO", statut: "PRÊT", genre: "pret" },
-  { id: "TBL-03", message: "DESSERT → CUISINE", statut: "ENVOYÉ", genre: "ok" },
-  { id: "SRV-B", message: "TBL-09 · ADDITION", statut: "RÉGLÉE", genre: "ok" },
-  { id: "CUI-01", message: "RUPTURE · SAUMON", statut: "SIGNALÉE", genre: "alerte" },
+  { id: "Table 7", message: "addition en parts égales", statut: "Prête", genre: "ok" },
+  { id: "Table 14", message: "1 café pour le bar", statut: "Envoyé", genre: "ok" },
+  { id: "Bar", message: "1 mojito", statut: "Prêt", genre: "pret" },
+  { id: "Table 3", message: "dessert pour la cuisine", statut: "Envoyé", genre: "ok" },
+  { id: "Serveur B", message: "addition table 9", statut: "Réglée", genre: "ok" },
+  { id: "Cuisine", message: "saumon épuisé", statut: "Signalé", genre: "alerte" },
 ]);
 
-// 12:41:08Z : l'heure UTC, comme dans un journal de bord
-export const formaterHeure = (date) => date.toISOString().slice(11, 19) + "Z";
+// 12:41:08 : l'heure de l'appareil, avec les secondes pour que le journal paraisse vivant
+export const formaterHeure = (date) => [date.getHours(), date.getMinutes(), date.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
 
 // Les n premiers caractères d'un texte (par caractère entier : jamais une lettre coupée en deux)
 export const debut = (texte, n) => Array.from(String(texte)).slice(0, Math.max(0, n)).join("");
@@ -94,7 +94,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
     const li = document.createElement("li");
     const s = creerSpan("s", statut);
     s.classList.add(Object.hasOwn(GENRES, genre) ? GENRES[genre] : "cours");
-    li.append(creerSpan("t", formaterHeure(maintenant())), creerSpan("m", `${id} ${message}`), s);
+    li.append(creerSpan("t", formaterHeure(maintenant())), creerSpan("m", `${id} · ${message}`), s);
     journal.append(li);
     while (journal.children.length > MAX_LIGNES) journal.firstElementChild.remove();
     derniereLigne = Date.now();
@@ -103,7 +103,8 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
   // ---- Transcription : la phrase se tape au rythme d'une voix ----
   function dire({ sens, texte: phrase, vitesse }) {
     const moi = ++parole;
-    invite.textContent = sens === "<" ? "<" : ">";
+    invite.textContent = sens === "<" ? "Salas" : "Serveur";
+    invite.className = sens === "<" ? "invite salas" : "invite";
     texte.textContent = "";
     if (!animer) { texte.textContent = phrase; return; }
     voixActive = true;
@@ -145,7 +146,8 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
     vus.clear();
     journal.replaceChildren();
     texte.textContent = "";
-    invite.textContent = ">";
+    invite.textContent = "";
+    invite.className = "invite";
     demarrer();
   }
 
@@ -190,7 +192,7 @@ export function creerHud(racine, { animer = true, maintenant = () => new Date() 
         if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.lineWidth = (c === 0 ? 1.6 : 1) * dpr;
-      ctx.strokeStyle = c === 0 ? "#ff4522" : `rgba(248,250,252,${0.3 - c * 0.1})`;
+      ctx.strokeStyle = c === 0 ? "#2997ff" : `rgba(245,245,247,${0.3 - c * 0.1})`;
       ctx.stroke();
     }
   }

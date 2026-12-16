@@ -12,9 +12,15 @@ npm ci
 ```
 npm test
 ```
-Cela lance `tests/test.mjs` (règles, droits, serveur, attaques, synchro) puis `tests/sql.mjs` (la
+Cela lance `tests/test.mjs` (règles, droits, serveur, attaques, synchro, et pour l'accueil : le
+récit, le moniteur, la lecture du code des pages, la CSP, les dépendances) puis `tests/sql.mjs` (la
 vraie base PostgreSQL sur PGlite, avec un scénario à deux téléphones). Tous les tests doivent
 passer avant chaque mise en ligne.
+
+La 3D et la mise en page de l'accueil ne se testent pas sans navigateur : après un changement dans
+`login.html`, `login.css`, `login.js`, `scene3d.js`, `histoire.js` ou `hud.js`, lancer
+`npm run build` puis `npm run apercu`, et regarder `/login.html` sur ordinateur **et** sur
+téléphone (largeur réduite, ou mieux un vrai iPhone).
 
 **Voir l'écran avec les fonctions serveur** (voix, compréhension, carnet) :
 ```
@@ -70,6 +76,14 @@ Mise en place de Supabase pas à pas : [CARNET.md](CARNET.md). Page de connexion
 **Compilation** : Vercel lance `npm run build` (Vite) à chaque mise en ligne et publie `dist/`
 (réglé dans `vercel.json`). Les fonctions serveur (`api/`) tournent à Paris (`cdg1`).
 
+**Version affichée** : le panneau « Sécurité » de l'accueil (« Salas, version … ») lit la version de `package.json` à la
+compilation (`{{VERSION}}` dans `login.html`, remplacé par `vite.config.js`). Changer la version à un
+seul endroit : `package.json` (et `package-lock.json`, qu'un test compare).
+
+**Polices et Three.js** : paquets `@fontsource/*` et `three`, en version exacte, copiés dans `dist/`.
+Pas de CDN. Les mettre à jour : changer la version dans `package.json`, `npm install`, `npm test`,
+`npm audit`, regarder l'accueil.
+
 **Limite de débit globale (conseillé)** : la limite intégrée compte par instance Vercel. Pour une
 limite sur tout le site, dans Vercel → projet → **Firewall** → **Rules** → « Add rule » : condition
 « Request Path starts with `/api/` », action **Rate Limit**, par exemple 60 requêtes par minute et
@@ -112,9 +126,12 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 - avec le carnet : la pastille est verte « Service partagé » ; une commande envoyée depuis un
   téléphone apparaît en Cuisine sur un autre en quelques secondes ; « Prêt » n'est dit qu'au
   serveur de la table ; en mode avion, l'action reste « en attente » puis part au retour du réseau ;
-- `/login.html` : un mauvais mot de passe affiche « E-mail ou mot de passe incorrect » ; un compte
-  `serveur` arrive sur la caisse, un compte `admin` sur l'espace responsable ; en revenant sur
-  `/login.html`, on est renvoyé tout de suite sur sa page ; `/login.html?sortie` déconnecte ;
+- `/login.html` : la maquette 3D s'affiche, le moniteur « SIMULATION » écrit des lignes, « Lancer la
+  démo » fait défiler les trois chapitres, « Accès équipe » ouvre le tiroir ; un mauvais mot de
+  passe affiche « E-mail ou mot de passe incorrect » ; un compte `serveur` arrive sur la caisse, un
+  compte `admin` sur l'espace responsable ; un compte sans ligne dans `profils` voit « Profil
+  introuvable — contactez votre responsable » ; en revenant sur `/login.html`, on est renvoyé tout
+  de suite sur sa page ; `/login.html?sortie` déconnecte ;
 - « Mot de passe oublié » : l'e-mail arrive, le lien ouvre « Nouveau mot de passe » ;
 - dans les outils du navigateur (onglet Réseau), la page a bien l'en-tête `Content-Security-Policy`.
 
@@ -143,7 +160,7 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 | Page blanche après une mise en ligne | erreur de compilation | Vercel → Deployments → le déploiement → Build Logs ; en local, `npm run build` |
 | « Cannot find module » en local | dépendances pas installées | `npm ci` |
 | Problème de carnet commun (pastille, retard, « indisponible ») | — | voir le dépannage de [CARNET.md](CARNET.md) |
-| Problème sur la page de connexion (« pas encore configurée », « pas encore de rôle », e-mail qui n'arrive pas) | — | voir le dépannage de [CONNEXION.md](CONNEXION.md) |
+| Problème sur la page de connexion (« pas encore configurée », « Profil introuvable », e-mail qui n'arrive pas, pas de 3D) | — | voir le dépannage de [CONNEXION.md](CONNEXION.md) |
 
 ## Tenir la documentation à jour
 
@@ -161,4 +178,5 @@ Suivre le scénario du `README.md`, de la table 52 au bon prêt en cuisine, puis
 | l'installation, Vercel, les tests, un nouveau problème connu | `docs/MAINTENANCE.md` |
 | les comptes, les droits, une protection, une limite de sécurité | `docs/SECURITE.md` |
 | la page de connexion (`login.*`, `admin.*`, `auth.js`, `api/config.js`, table `profils`) | `docs/CONNEXION.md` (+ `docs/SECURITE.md`) |
+| l'accueil : récit, moniteur, maquette 3D, style (`histoire.js`, `hud.js`, `scene3d.js`, `login.css`) | `docs/INTERFACE.md` et `docs/CONNEXION.md` (« Modifier la présentation ») |
 | ce que l'appli sait faire | la liste du `README.md` |

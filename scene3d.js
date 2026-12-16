@@ -1,6 +1,6 @@
-// La maquette 3D de la page d'accueil (Three.js) : un plan de salle « radar » avec le bar, la
+// La maquette 3D de la page d'accueil (Three.js) : un plan de salle sur fond noir avec le bar, la
 // cuisine, cinq tables, un réseau de lignes qui les relie, des flux lumineux, un serveur qui
-// apporte le plateau, et des étiquettes de télémétrie.
+// apporte le plateau, et des étiquettes d'état.
 //
 // Ce fichier ne fait que DESSINER : quoi montrer à chaque instant vient de histoire.js (une seule
 // progression p, tirée du défilement ou de la démo). Il est chargé à la demande par login.js
@@ -18,14 +18,13 @@ import {
 } from "three";
 import {
   MONDE, RESEAU, ROUTES, JALONS, CADRAGE, limiter, lisser, suivre, longueur, poseCamera, etiquettes, serveur,
-  courbesDeNiveau, relief, luminositeRelief,
 } from "./histoire.js";
 
-const ORANGE = 0xff4522;
-const VERT = 0x10b981;
-const BLANC = 0xf8fafc;
-const FOND = 0x08090b;
-const POLICE = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+const BLEU = 0x2997ff;
+const VERT = 0x30d158;
+const BLANC = 0xf5f5f7;
+const FOND = 0x000000;
+const POLICE = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
 const FOV = 32;
 const ECH_TEXTE = 2; // les étiquettes sont dessinées en double résolution : nettes sur écran Retina
 
@@ -43,34 +42,35 @@ function rectArrondi(c, x, y, w, h, r) {
   c.closePath();
 }
 
-// Dessine une étiquette. Tons : orange (statut actif), sombre (en attente), vert (validé), discret (simple texte)
+// Dessine une étiquette. Tons : actif (pastille bleue pleine), neutre (verre sombre), alerte (orange),
+// valide (vert), discret (simple texte, pour les numéros de table et les noms de zone)
+const POINTS = { neutre: "#98989d", alerte: "#ff9f0a", valide: "#30d158" };
+const BORDS = { neutre: "rgba(255,255,255,0.22)", alerte: "#ff9f0a", valide: "rgba(48,209,88,0.7)" };
 function dessinerEtiquette(texte, ton, px) {
   const cv = document.createElement("canvas");
   let c = cv.getContext("2d");
-  const police = `${ton === "discret" ? 500 : 700} ${px * ECH_TEXTE}px ${POLICE}`;
+  const discret = ton === "discret";
+  const police = `${discret ? 500 : 600} ${px * ECH_TEXTE}px ${POLICE}`;
   c.font = police;
-  const lettres = ton === "discret" ? 0.14 : 0.04; // espacement entre les lettres, comme la télémétrie
-  const largeurTexte = c.measureText(texte).width + texte.length * lettres * px * ECH_TEXTE;
-  const padX = (ton === "discret" ? 4 : 10) * ECH_TEXTE;
-  const padY = (ton === "discret" ? 3 : 6) * ECH_TEXTE;
-  const point = ton === "sombre" ? 11 * ECH_TEXTE : 0;
-  const w = Math.ceil(largeurTexte + padX * 2 + point);
+  const padX = (discret ? 3 : 11) * ECH_TEXTE;
+  const padY = (discret ? 2 : 7) * ECH_TEXTE;
+  const point = Object.hasOwn(POINTS, ton) ? 12 * ECH_TEXTE : 0;
+  const w = Math.ceil(c.measureText(texte).width + padX * 2 + point);
   const h = Math.ceil(px * ECH_TEXTE + padY * 2);
   cv.width = w;
   cv.height = h;
   c = cv.getContext("2d");
   c.font = police;
   c.textBaseline = "middle";
-  if (ton !== "discret") {
-    rectArrondi(c, 1, 1, w - 2, h - 2, 5 * ECH_TEXTE);
-    c.fillStyle = ton === "orange" ? "#ff4522" : ton === "vert" ? "#10b981" : "rgba(10,12,16,0.92)";
+  if (!discret) {
+    rectArrondi(c, 1, 1, w - 2, h - 2, (h - 2) / 2);
+    c.fillStyle = ton === "actif" ? "#0071e3" : "rgba(29,29,31,0.9)";
     c.fill();
-    if (ton === "sombre") { c.lineWidth = ECH_TEXTE; c.strokeStyle = "rgba(255,255,255,0.3)"; c.stroke(); }
+    if (Object.hasOwn(BORDS, ton)) { c.lineWidth = ECH_TEXTE; c.strokeStyle = BORDS[ton]; c.stroke(); }
   }
-  if (point) { c.beginPath(); c.arc(padX + 3 * ECH_TEXTE, h / 2, 3 * ECH_TEXTE, 0, Math.PI * 2); c.fillStyle = "#ff4522"; c.fill(); }
-  c.fillStyle = ton === "orange" ? "#ffffff" : ton === "vert" ? "#04130d" : ton === "discret" ? "rgba(248,250,252,0.72)" : "#f8fafc";
-  let x = padX + point;
-  for (const lettre of texte) { c.fillText(lettre, x, h / 2 + ECH_TEXTE * 0.5); x += c.measureText(lettre).width + lettres * px * ECH_TEXTE; }
+  if (point) { c.beginPath(); c.arc(padX + 3 * ECH_TEXTE, h / 2, 3 * ECH_TEXTE, 0, Math.PI * 2); c.fillStyle = POINTS[ton]; c.fill(); }
+  c.fillStyle = discret ? "rgba(245,245,247,0.62)" : "#ffffff";
+  c.fillText(texte, padX + point, h / 2 + ECH_TEXTE * 0.5);
   return { cv, largeur: w / ECH_TEXTE, hauteur: h / ECH_TEXTE };
 }
 
@@ -155,10 +155,10 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   // Les étiquettes utilisent la police du site : on l'attend (au plus 1,5 s) avant de les dessiner
   try {
     await Promise.race([
-      Promise.all([document.fonts.load(`700 12px ${POLICE}`), document.fonts.load(`500 12px ${POLICE}`)]),
+      Promise.all([document.fonts.load(`600 12px ${POLICE}`), document.fonts.load(`500 12px ${POLICE}`)]),
       new Promise((r) => setTimeout(r, 1500)),
     ]);
-  } catch { /* police absente : repli sur la police monospace du système */ }
+  } catch { /* police absente : repli sur la police du système */ }
 
   const scene = new Scene();
   scene.background = new Color(FOND);
@@ -177,14 +177,14 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   scene.add(elements);
 
   // ---- Sol, grille, murs ----
-  const planSol = new Mesh(new PlaneGeometry(L * 2 + 1, P * 2 + 1), new MeshBasicMaterial({ color: 0x0b0d11 }));
+  const planSol = new Mesh(new PlaneGeometry(L * 2 + 1, P * 2 + 1), new MeshBasicMaterial({ color: 0x0a0a0c }));
   planSol.rotation.x = -Math.PI / 2;
   elements.add(planSol);
 
   const grille = [];
   for (let x = -Math.floor(L); x <= Math.floor(L); x++) grille.push([[x, -P], [x, P]]);
   for (let z = -Math.floor(P); z <= Math.floor(P); z++) grille.push([[-L, z], [L, z]]);
-  elements.add(new LineSegments(segmentsDe(grille, 0.01), new LineBasicMaterial({ color: BLANC, transparent: true, opacity: 0.07, depthWrite: false })));
+  elements.add(new LineSegments(segmentsDe(grille, 0.01), new LineBasicMaterial({ color: BLANC, transparent: true, opacity: 0.05, depthWrite: false })));
 
   const mur = (marge, opacite) => {
     const g = new BufferGeometry();
@@ -194,25 +194,8 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   };
   elements.add(mur(0, 0.5), mur(0.45, 0.12));
 
-  // ---- Relief : courbes de niveau autour de la salle (la carte topographique) ----
-  {
-    const brut = courbesDeNiveau(relief, { x0: -34, x1: 34, z0: -24, z1: 24, pas: 0.55, niveaux: [-1.3, -0.9, -0.5, -0.1, 0.3, 0.7, 1.1, 1.5] });
-    const pos = new Float32Array((brut.length / 2) * 3);
-    const col = new Float32Array((brut.length / 2) * 3);
-    for (let i = 0; i < brut.length / 2; i++) {
-      const x = brut[2 * i], z = brut[2 * i + 1];
-      const lum = luminositeRelief(x, z) * 0.24;
-      pos.set([x, -0.02, z], i * 3);
-      col.set([lum, lum, lum * 1.05], i * 3);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute("position", new Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new Float32BufferAttribute(col, 3));
-    elements.add(new LineSegments(g, new LineBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false })));
-  }
-
   // ---- Comptoirs : le bar et la cuisine ----
-  const matiereComptoir = new MeshStandardMaterial({ color: 0x12151b, roughness: 0.85, metalness: 0.05 });
+  const matiereComptoir = new MeshStandardMaterial({ color: 0x151517, roughness: 0.85, metalness: 0.05 });
   const traitFin = new LineBasicMaterial({ color: BLANC, transparent: true, opacity: 0.5, depthWrite: false });
   for (const c of [MONDE.bar, MONDE.cuisine]) {
     const boite = new BoxGeometry(c.largeur, c.hauteur, c.profondeur);
@@ -225,7 +208,7 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
     const avant = c.z + c.profondeur / 2 + 0.02;
     const g = new BufferGeometry();
     g.setAttribute("position", new Float32BufferAttribute([c.x - c.largeur / 2 + 0.15, c.hauteur + 0.02, avant, c.x + c.largeur / 2 - 0.15, c.hauteur + 0.02, avant], 3));
-    elements.add(new LineSegments(g, new LineBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.85, depthWrite: false })));
+    elements.add(new LineSegments(g, new LineBasicMaterial({ color: BLEU, transparent: true, opacity: 0.9, depthWrite: false })));
   }
   // Les deux points où l'on récupère les commandes
   const noeuds = [MONDE.bar.passe, MONDE.cuisine.passe].map(([x, z]) => {
@@ -238,8 +221,8 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
 
   // ---- Tables et chaises ----
   const anneauxTables = new Map();
-  const matiereTable = new MeshStandardMaterial({ color: 0x14171d, roughness: 0.8, metalness: 0.1 });
-  const chaises = new InstancedMesh(new CylinderGeometry(0.17, 0.17, 0.1, 16), new MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.9 }), MONDE.tables.length * 4);
+  const matiereTable = new MeshStandardMaterial({ color: 0x161618, roughness: 0.8, metalness: 0.1 });
+  const chaises = new InstancedMesh(new CylinderGeometry(0.17, 0.17, 0.1, 16), new MeshStandardMaterial({ color: 0x1f1f22, roughness: 0.9 }), MONDE.tables.length * 4);
   const aide = new Object3D();
   let n = 0;
   for (const t of MONDE.tables) {
@@ -269,14 +252,14 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   // ---- Ondes de voix autour de la table 12 ----
   const t12 = MONDE.tables.find((t) => t.id === "12");
   const ondes = [0, 1, 2].map(() => {
-    const m = new Mesh(new RingGeometry(0.97, 1, 72), new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+    const m = new Mesh(new RingGeometry(0.97, 1, 72), new MeshBasicMaterial({ color: BLEU, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
     m.rotation.x = -Math.PI / 2;
     m.position.set(t12.x, 0.05, t12.z);
     elements.add(m);
     return m;
   });
 
-  // ---- Le trajet du serveur : l'ancien (pointillés gris), puis le nouveau (orange, qui se trace) ----
+  // ---- Le trajet du serveur : l'ancien (pointillés gris), puis le nouveau (bleu, qui se trace) ----
   const ancien = new Line(
     (() => { const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(ROUTES.ancien.flatMap((q) => sol(q, 0.06)), 3)); return g; })(),
     new LineDashedMaterial({ color: 0x9aa0aa, dashSize: 0.28, gapSize: 0.22, transparent: true, opacity: 0, depthWrite: false }),
@@ -286,26 +269,26 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
 
   const cheminServeur = ROUTES.serveur.map(([x, z]) => ({ x, y: 0.08, z }));
   const courbe = new CatmullRomCurve3(cheminServeur.map((q) => new Vector3(q.x, q.y, q.z)), false, "catmullrom", 0);
-  const tube = new Mesh(new TubeGeometry(courbe, 160, 0.045, 6, false), new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0.95, depthWrite: false }));
+  const tube = new Mesh(new TubeGeometry(courbe, 160, 0.045, 6, false), new MeshBasicMaterial({ color: BLEU, transparent: true, opacity: 0.95, depthWrite: false }));
   const indexTotal = tube.geometry.index.count;
   tube.geometry.setDrawRange(0, 0);
   elements.add(tube);
   const apercu = new Line(
     (() => { const g = new BufferGeometry(); g.setAttribute("position", new Float32BufferAttribute(ROUTES.serveur.flatMap((q) => sol(q, 0.07)), 3)); return g; })(),
-    new LineBasicMaterial({ color: ORANGE, transparent: true, opacity: 0, depthWrite: false }),
+    new LineBasicMaterial({ color: BLEU, transparent: true, opacity: 0, depthWrite: false }),
   );
   elements.add(apercu);
 
   // ---- Le serveur : une silhouette simple, un plateau qui apparaît quand il le prend ----
   const silhouette = new Group();
-  const matiereServeur = new MeshStandardMaterial({ color: BLANC, roughness: 0.5, emissive: 0x555a60, emissiveIntensity: 0.6 });
+  const matiereServeur = new MeshStandardMaterial({ color: BLANC, roughness: 0.5, emissive: 0x4a4a4e, emissiveIntensity: 0.6 });
   const corps = new Mesh(new CylinderGeometry(0.17, 0.21, 0.62, 20), matiereServeur);
   const tete = new Mesh(new SphereGeometry(0.15, 20, 16), matiereServeur);
   tete.position.y = 0.46;
-  const plateau = new Mesh(new CylinderGeometry(0.36, 0.36, 0.035, 32), new MeshStandardMaterial({ color: ORANGE, emissive: ORANGE, emissiveIntensity: 0.5, roughness: 0.4 }));
+  const plateau = new Mesh(new CylinderGeometry(0.36, 0.36, 0.035, 32), new MeshStandardMaterial({ color: BLEU, emissive: BLEU, emissiveIntensity: 0.5, roughness: 0.4 }));
   plateau.position.set(0, 0.22, 0.32);
   silhouette.add(corps, tete, plateau);
-  const halo = new Mesh(new RingGeometry(0.42, 0.47, 48), new MeshBasicMaterial({ color: ORANGE, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
+  const halo = new Mesh(new RingGeometry(0.42, 0.47, 48), new MeshBasicMaterial({ color: BLEU, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false, blending: AdditiveBlending }));
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = -0.27;
   silhouette.add(halo);
@@ -321,10 +304,10 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   // ---- Flux lumineux : de petites comètes qui parcourent les lignes ----
   const TRAINEE = 6;
   const fluxDefs = [
-    { route: ROUTES.versCuisine, vitesse: 3.2, couleur: new Color(ORANGE), fenetre: [0.17, 0.34], decalage: 0 },
-    { route: ROUTES.versBar, vitesse: 3.6, couleur: new Color(ORANGE), fenetre: [0.17, 0.34], decalage: 0.4 },
-    { route: ROUTES.depuisBar, vitesse: 3.4, couleur: new Color(ORANGE), fenetre: [JALONS.barPret, 0.64], decalage: 0.1 },
-    { route: ROUTES.depuisCuisine, vitesse: 3.2, couleur: new Color(ORANGE), fenetre: [JALONS.cuisinePret, 0.7], decalage: 0.6 },
+    { route: ROUTES.versCuisine, vitesse: 3.2, couleur: new Color(BLEU), fenetre: [0.17, 0.34], decalage: 0 },
+    { route: ROUTES.versBar, vitesse: 3.6, couleur: new Color(BLEU), fenetre: [0.17, 0.34], decalage: 0.4 },
+    { route: ROUTES.depuisBar, vitesse: 3.4, couleur: new Color(VERT), fenetre: [JALONS.barPret, 0.64], decalage: 0.1 },
+    { route: ROUTES.depuisCuisine, vitesse: 3.2, couleur: new Color(VERT), fenetre: [JALONS.cuisinePret, 0.7], decalage: 0.6 },
     { route: RESEAU.tronc, vitesse: 1.7, couleur: new Color(BLANC), fenetre: null, decalage: 0.2, force: 0.5 },
     { route: [...RESEAU.tronc].reverse(), vitesse: 1.2, couleur: new Color(BLANC), fenetre: null, decalage: 0.7, force: 0.4 },
     { route: RESEAU.branches[2], vitesse: 1.0, couleur: new Color(BLANC), fenetre: null, decalage: 0.1, force: 0.45 },
@@ -347,7 +330,7 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
   }
   const poussGeo = new BufferGeometry();
   poussGeo.setAttribute("position", new BufferAttribute(poussPos, 3));
-  elements.add(new Points(poussGeo, new PointsMaterial({ size: 3, sizeAttenuation: false, map: disque, color: BLANC, transparent: true, opacity: 0.4, depthWrite: false })));
+  elements.add(new Points(poussGeo, new PointsMaterial({ size: 3, sizeAttenuation: false, map: disque, color: BLANC, transparent: true, opacity: 0.3, depthWrite: false })));
 
   // ---- Étiquettes ----
   const px = tactile ? 11 : 12;
@@ -372,13 +355,13 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
     e.regler({ texte: t.id, ton: "discret" });
     fixes.push(e);
   }
-  for (const [texte, pos] of [["BAR", [bar.x, bar.hauteur + 0.3, bar.z]], ["CUISINE · PASSE", [cuisine.x, cuisine.hauteur + 0.3, cuisine.z]]]) {
+  for (const [texte, pos] of [["Bar", [bar.x, bar.hauteur + 0.3, bar.z]], ["Cuisine · passe", [cuisine.x, cuisine.hauteur + 0.3, cuisine.z]]]) {
     const e = creerEtiquette(scene, pos, px - 1);
     e.regler({ texte, ton: "discret" });
     fixes.push(e);
   }
   const etiquetteServeur = creerEtiquette(scene, [0, 1.15, 0], px - 1);
-  etiquetteServeur.regler({ texte: "SERVEUR A", ton: "discret" });
+  etiquetteServeur.regler({ texte: "Serveur A", ton: "discret" });
   fixes.push(etiquetteServeur);
   // Ordre de priorité pour éviter les chevauchements : statuts du récit d'abord, puis les fixes
   // (dans l'ordre où ils ont été créés : tables, zones, serveur)
@@ -450,15 +433,31 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
     pointProjete.copy(e.sprite.position).project(camera);
     const x = (pointProjete.x * 0.5 + 0.5) * canvas.clientWidth;
     const y = (-pointProjete.y * 0.5 + 0.5) * canvas.clientHeight;
-    const haut = e.sprite.center.y === 0 ? y - e.hauteur : y - e.hauteur / 2; // ancrée en bas ou au centre
+    const { x: ax, y: ay } = e.sprite.center; // point d'ancrage dans le sprite : (0.5, 0) = milieu du bas
+    const gauche = x - ax * e.largeur;
+    const haut = y - (1 - ay) * e.hauteur;
     const marge = 2;
-    return { g: x - e.largeur / 2 - marge, d: x + e.largeur / 2 + marge, h: haut - marge, b: haut + e.hauteur + marge };
+    return { g: gauche - marge, d: gauche + e.largeur + marge, h: haut - marge, b: haut + e.hauteur + marge };
   }
   function eviterChevauchements() {
     const posees = [];
     for (const e of parPriorite) {
       if (!e.voulue) continue;
-      const b = boiteEcran(e);
+      e.ancre ??= { x: e.sprite.center.x, y: e.sprite.center.y };
+      e.sprite.center.set(e.ancre.x, e.ancre.y);
+      let b = boiteEcran(e);
+      // Un statut du récit reste visible en entier : s'il sort de la fenêtre (téléphone, caméra
+      // rapprochée), on le décale à l'écran, en déplaçant le point d'ancrage de son sprite.
+      if (!e.fixe) {
+        const gauche = Math.max(zone.g, 0) + 4, droite = Math.min(zone.d, canvas.clientWidth) - 4;
+        const haut = Math.max(zone.h, 0) + 4, bas = Math.min(zone.b, canvas.clientHeight) - 4;
+        const dx = b.d > droite ? droite - b.d : b.g < gauche ? gauche - b.g : 0;
+        const dy = b.h < haut ? haut - b.h : b.b > bas ? bas - b.b : 0;
+        if (dx || dy) {
+          e.sprite.center.set(e.ancre.x - dx / e.largeur, e.ancre.y + dy / e.hauteur);
+          b = boiteEcran(e);
+        }
+      }
       // Les textes fixes (tables, zones, serveur) ne sortent pas de la fenêtre : au-delà, ils passeraient
       // sous le panneau de télémétrie ou sur le titre
       const dedans = !e.fixe || (b.g >= zone.g - 4 && b.d <= zone.d + 4 && b.h >= zone.h - 4 && b.b <= zone.b + 4);
@@ -499,7 +498,7 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
     const anneau = anneauxTables.get("12");
     const servi = p >= JALONS.servi;
     const actif = p >= JALONS.voix;
-    anneau.material.color.set(servi ? VERT : actif ? ORANGE : BLANC);
+    anneau.material.color.set(servi ? VERT : actif ? BLEU : BLANC);
     anneau.material.opacity = servi ? 0.9 : actif ? 0.7 : 0.3;
 
     // Ondes de voix : trois anneaux qui s'élargissent depuis la table 12 pendant la dictée
@@ -522,8 +521,8 @@ export async function creerScene(canvas, { fenetre = null, animer = true, tactil
     tube.geometry.setDrawRange(0, trace);
     tube.material.opacity = 0.95 * (1 - lisser((p - 0.97) / 0.03));
     ancien.material.opacity = 0.55 * lisser((p - 0.56) / 0.04) * (1 - lisser((p - 0.82) / 0.06));
-    noeuds[0].material.color.set(p >= JALONS.barPret && p < JALONS.plateau ? ORANGE : BLANC);
-    noeuds[1].material.color.set(p >= JALONS.cuisinePret && p < JALONS.plateau ? ORANGE : BLANC);
+    noeuds[0].material.color.set(p >= JALONS.barPret && p < JALONS.plateau ? VERT : BLANC);
+    noeuds[1].material.color.set(p >= JALONS.cuisinePret && p < JALONS.plateau ? VERT : BLANC);
 
     // Collègues
     for (const c of collegues) {

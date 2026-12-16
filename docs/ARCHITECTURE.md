@@ -34,7 +34,10 @@ plus** : le serveur réapplique `logique.js` avant d'écrire. Détail : [CARNET.
 | Fichier | Rôle |
 |---|---|
 | `index.html` | Page vide où React affiche l'appli (`<div id="racine">`) |
-| `login.html`, `login.css`, `login.js` | Page de connexion par compte (e-mail + mot de passe), avec la présentation animée. JavaScript simple, sans React. Voir [CONNEXION.md](CONNEXION.md) |
+| `login.html`, `login.css`, `login.js` | Accueil de Salas et connexion par compte (e-mail + mot de passe) : présentation en trois chapitres, démo, tiroir de connexion. JavaScript simple, sans React. Voir [CONNEXION.md](CONNEXION.md) |
+| `histoire.js` | Le récit de l'accueil : jalons du service, caméra, trajets, étiquettes. Pur (ni DOM ni Three.js), donc testé |
+| `hud.js` | Le moniteur « Sala Voice & Flux » de l'accueil : onde, transcription, journal. **Simulé** : ni micro, ni réseau |
+| `scene3d.js` | La maquette 3D (Three.js), chargée à la demande par `login.js` (`import()`), jamais par la caisse |
 | `admin.html`, `admin.js` | Espace responsable (rôle `admin`) |
 | `auth.js` | Connexion Supabase Auth sans bibliothèque : session, rôle, mot de passe oublié, erreurs en français. Testable seul |
 | `styles.css` | Toute la feuille de style (aucun style en ligne) |
@@ -60,13 +63,18 @@ plus** : le serveur réapplique `logique.js` avant d'écrire. Détail : [CARNET.
 | `public/carte-exemple.csv` | Carte de 20 produits pour tester |
 | `tests/test.mjs` | Tests automatiques (règles, droits, serveur, attaques, synchro) |
 | `tests/sql.mjs` | Tests de la base sur PGlite, dont deux téléphones de bout en bout |
-| `vite.config.js` | Compilation des trois pages (`index`, `login`, `admin`) vers `dist/` |
+| `vite.config.js` | Compilation des trois pages (`index`, `login`, `admin`) vers `dist/` ; remplace `{{VERSION}}` (version affichée dans le panneau « Sécurité » de l'accueil) par la version de `package.json` |
 | `vercel.json` | Compilation, région (Paris), en-têtes de sécurité HTTP (CSP, anti-iframe…) |
 | `.vercelignore` | Fichiers jamais publiés (docs, tests, `.md`, `.env`, `supabase`) |
 
 L'interface est compilée par Vite (`npm run build`, lancé par Vercel à chaque mise en ligne). Les
 fonctions serveur et les fichiers `logique.js`, `comptes.js`, `synchro.js` sont du JavaScript
 ordinaire, partagé entre le téléphone, le serveur et les tests.
+
+**Dépendances de l'accueil (0.10.0)** : `three` (la maquette 3D) et la police `@fontsource/inter`,
+toutes en version exacte. Vite les place dans `dist/` :
+la page ne charge rien d'un autre site. Three.js forme un fichier à part (~580 kB, ~145 kB
+compressé) que seul l'accueil télécharge, et seulement si WebGL existe.
 
 ## L'état du service (`etat`)
 
@@ -203,7 +211,7 @@ confirmations des autres (`messagesAEntendre`).
 | `carnetConnu` | ce restaurant utilise le carnet commun (sinon tout reste sur l'appareil) |
 | `appareil` | identifiant aléatoire de ce téléphone (pour ne pas se redire ses propres messages) |
 | `salle.connexion` | session du compte (page de connexion) : jetons Supabase, identifiant, expiration. **Jamais le mot de passe** |
-| `salle.intro-vue` | la présentation de la page de connexion a déjà été vue |
+| `salle.acces-rapide` | ce téléphone a déjà servi à se connecter : le tiroir de connexion s'ouvre tout seul (la valeur est `1`) |
 
 Quand le carnet commun est branché, `etat` est recalculé à partir du carnet, puis des actions en
 attente rejouées par-dessus (`etatDepuisCarnet`). L'équipe (comptes, codes PIN) reste sur chaque

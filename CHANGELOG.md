@@ -3,6 +3,78 @@
 Chaque modification ajoute une entrée **en haut** de ce fichier, avec ce qui change pour la
 personne qui utilise l'appli, puis les fichiers touchés.
 
+## 0.10.0 · 15/12/2026 · Nouvel accueil « page produit » et connexion dans un tiroir
+
+**Ce que voit la personne qui ouvre le site** (voir [docs/INTERFACE.md](docs/INTERFACE.md) et
+[docs/CONNEXION.md](docs/CONNEXION.md))
+- **Nouvelle identité visuelle**, voulue par le directeur d'après une page produit sombre : fond
+  noir pur, texte blanc et gris, une seule police (Inter), titre « Chaque serveur a son copilote. »
+  en blanc puis gris, bouton bleu en pilule, lien « Lancer la démo › », cartes en verre aux grands
+  arrondis. Plus d'orange, de grille, de grain, ni de capitales à lettres espacées. (Une première
+  direction « télémétrie orange » a été écartée avant la sortie.)
+- **Barre du haut** translucide : monogramme, « Salas » et, dessous, **la section en cours** qui
+  change avec le défilement (Commande vocale, Bar et cuisine synchronisés, Un seul trajet) ; liens
+  Architecture / Sécurité / Démo ; pilule bleue « Accès équipe ». La version est dans le panneau
+  « Sécurité ».
+- **Maquette 3D de la salle** (Three.js) sur le noir : bar, cuisine et passe, tables 03, 07, 09, 12
+  et 14, lignes de liaison et flux lumineux (bleus à l'aller, verts au retour), brouillard,
+  profondeur à la souris. Étiquettes en pastilles (bleu = en cours ou prêt, orange = à confirmer,
+  vert = terminé). Le défilement raconte un service en **trois chapitres** : la commande vocale à
+  la table 12, le bar et la cuisine synchronisés, puis le trajet unique du serveur qui porte le
+  plateau (« Sans Salas » puis « Avec Salas »).
+- **Moniteur « Sala Voice & Flux »** : onde vocale, transcription qui se tape (« Serveur » / « Salas »),
+  journal en phrases lisibles. Marqué **Simulation**, il vit dès le chargement.
+- **Mode démo** : « Lancer la démo » fait défiler les trois chapitres tout seul (30 s), sans compte.
+  Un geste reprend la main ; à la fin : « Démo terminée », « Rejouer », « Accès équipe ».
+- **Connexion dans un tiroir en verre** (feuille qui monte du bas sur téléphone, carte au centre sur
+  ordinateur) : champs de 56 px en 17 px, « Afficher » le mot de passe, bouton bleu avec roue et
+  « Connexion sécurisée… », « Mot de passe oublié ? ». Un téléphone déjà utilisé pour se connecter
+  ouvre le tiroir tout seul. Le panneau « Sécurité » donne six faits vérifiables dans le code.
+- Message **« Profil introuvable — contactez votre responsable »** (compte sans ligne dans
+  `profils`, ou rôle inconnu) à la place de « Ce compte n'a pas encore de rôle… ». La session est
+  annulée.
+- `admin.html` reprend le même habillage.
+- Pensé pour iPhone (Safari avec ses barres : écran visible d'environ 390 × 664 px) : la maquette
+  3D descend sous le moniteur, deux étiquettes ne se recouvrent jamais, le texte repose sur un fond
+  noir.
+- « Réduire les animations » respecté. **Sans WebGL**, pas de 3D et Three.js n'est pas téléchargé.
+
+**Choix à connaître**
+- **La police et Three.js sont embarqués** (paquets npm en version exacte), pas chargés depuis
+  Google Fonts ou un CDN : la CSP les bloquerait, un script d'un tiers sur une page de mot de passe
+  serait un risque, et Google Fonts transmet l'adresse IP des visiteurs. Barlow Condensed et
+  JetBrains Mono, devenues inutiles, sont retirées.
+- **Aucun chiffre inventé** : « Latence vocale < 350 ms » et « +14 min par table » ne sont pas
+  mesurés, ils ne sont donc pas affichés. Les trois mesures sont qualitatives. Un chiffre mesuré se
+  remplace dans `login.html` (voir docs/INTERFACE.md).
+- Les fichiers restent à la racine du projet (pas de dossiers `js/` et `css/`), et `auth.js` avec
+  `/api/config` (déjà testés) remplacent `config.js` : mêmes clés, mêmes règles.
+- Cette identité ne concerne que l'accueil, la connexion et l'espace admin. **La caisse garde son
+  design sobre** (règle de `CLAUDE.md` précisée). Aucune marque ni image d'un tiers n'est reprise.
+
+**Sécurité** (détail dans [docs/SECURITE.md](docs/SECURITE.md), « Accueil, moniteur et maquette 3D »)
+- La CSP n'a pas changé : aucune ressource d'un autre site, ni style ni script en ligne.
+- Le moniteur n'écrit que des textes du code (`textContent`) ; les étiquettes 3D sont dessinées sur un
+  canvas. Aucun `innerHTML`, `eval` ni style posé par script.
+- La simulation n'a ni micro, ni réseau, ni stockage (vérifié par un test qui lit le code).
+- Nouvelles dépendances en version exacte, `npm audit` à 0 vulnérabilité.
+- Toujours : seule la clé publique dans le navigateur, mot de passe jamais gardé, redirections vers
+  une liste fixe, `profils` en lecture seule.
+
+**Tests** : 10 nouveaux tests (58 + 16 de la base) : récit (chapitres, jalons, caméra continue,
+serveur et trajets dans la salle, étiquettes), moniteur (avec un faux DOM : rejeu,
+anti-rebond, six lignes), lecture du code des pages (pas d'`innerHTML`, de style en ligne ni de
+ressource extérieure), identifiants des pages, CSP, dépendances et polices. Chaque garde-fou a été
+vérifié en introduisant volontairement la faille (13 sur 13 détectées). Scénario Chrome sous la CSP de
+production (16 étapes : tiroir, erreurs, rôles, lien e-mail, démo, mouvement réduit, sans WebGL,
+perte du contexte 3D, tailles de 320 à 1920 px), sans erreur dans la console.
+
+**Fichiers** : nouveaux `histoire.js`, `hud.js`, `scene3d.js` ; réécrits `login.html`, `login.css`,
+`login.js`, `admin.html` ; modifiés `vite.config.js` (version dans les pages, seuil du fichier 3D),
+`package.json` (0.10.0 ; `three`, `@fontsource/*`), `package-lock.json`, `tests/test.mjs`,
+`README.md`, `CLAUDE.md`, `docs/CONNEXION.md`, `docs/INTERFACE.md`, `docs/ARCHITECTURE.md`,
+`docs/SECURITE.md`, `docs/MAINTENANCE.md`.
+
 ## 0.9.0 · 15/12/2026 · Page de connexion par compte
 
 **Se connecter avec son e-mail** (voir [docs/CONNEXION.md](docs/CONNEXION.md))

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#08090b">
+  <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex">
   <title>Salas · Coordination vocale en salle</title>
@@ -13,20 +13,21 @@
   <link rel="stylesheet" href="/login.css">
 </head>
 <body class="accueil">
-  <!-- Fond : la maquette 3D (scene3d.js), la grille d'architecte et le grain. Décor seulement. -->
+  <!-- Fond : la maquette 3D (scene3d.js) sur le noir. Décor seulement. -->
   <canvas class="scene3d" id="scene3d" aria-hidden="true"></canvas>
-  <div class="fond-grille" aria-hidden="true"></div>
-  <div class="fond-grain" aria-hidden="true"></div>
 
   <header class="barre">
+    <!-- Le nom du produit et, dessous, la section en cours (elle change avec le défilement, voir login.js) -->
     <a class="marque" href="#histoire" aria-label="Salas, retour au début">
       <svg class="monogramme" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
         <rect x="1" y="1" width="30" height="30" rx="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
         <path d="M21.5 10.5H13a3 3 0 0 0 0 6h6a3 3 0 0 1 0 6h-8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/>
-        <circle cx="25.2" cy="6.8" r="1.9" fill="#ff4522"/>
+        <circle class="signal" cx="25.2" cy="6.8" r="1.9"/>
       </svg>
-      <span class="nom">Salas</span>
-      <span class="badge"><i class="point"></i><span class="badge-texte">Live ops</span> v{{VERSION}}</span>
+      <span class="marque-texte">
+        <span class="nom">Salas</span>
+        <span class="section" id="nav-section" aria-hidden="true">Commande vocale</span>
+      </span>
     </a>
 
     <nav class="liens" aria-label="Présentation">
@@ -35,10 +36,7 @@
       <button type="button" class="lancer-demo">Démo</button>
     </nav>
 
-    <button class="pilule" id="ouvrir-tiroir" type="button" aria-haspopup="dialog">
-      Accès équipe
-      <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
+    <button class="pilule" id="ouvrir-tiroir" type="button" aria-haspopup="dialog">Accès équipe</button>
   </header>
 
   <main>
@@ -59,7 +57,7 @@
             <span class="pastille"><i class="point"></i>Simulation</span>
           </header>
           <canvas class="onde" id="onde"></canvas>
-          <p class="transcription"><span class="invite">&gt;</span> <span class="texte"></span><span class="curseur"></span></p>
+          <p class="transcription"><span class="invite"></span><span class="texte"></span><span class="curseur"></span></p>
           <ul class="journal"></ul>
         </section>
 
@@ -69,25 +67,23 @@
         </div>
 
         <div class="editorial">
-          <p class="surtitre">Salas OS · Coordination vocale en salle</p>
-          <h1 class="titre" id="titre-principal"><span class="ligne">Chaque serveur</span> <span class="ligne accent">a son copilote.</span></h1>
+          <p class="surtitre">Coordination vocale en salle</p>
+          <h1 class="titre" id="titre-principal"><span class="ligne">Chaque serveur</span> <span class="ligne douce">a son copilote.</span></h1>
 
           <div class="rail" aria-hidden="true">
             <progress max="1" value="0"></progress><progress max="1" value="0"></progress><progress max="1" value="0"></progress>
           </div>
-          <!-- Les trois chapitres : le texte reste dans la page (lisible sans 3D ni JavaScript) -->
+          <!-- Les trois chapitres : le texte reste dans la page (lisible sans 3D ni JavaScript).
+               Le mot en gras est aussi le nom de la section affiché dans la barre du haut. -->
           <ol class="chapitres">
             <li class="chapitre actif">
-              <p class="chapitre-nom">01 · Commande vocale</p>
-              <p class="chapitre-texte">Le serveur parle, Salas écoute : « Table 12, deux entrecôtes saignantes. » La commande tombe sur la bonne table, et l'allergie signalée est confirmée avant tout envoi.</p>
+              <p class="chapitre-texte"><strong>Commande vocale.</strong> Le serveur parle, Salas écoute : « Table 12, deux entrecôtes saignantes. » La commande tombe sur la bonne table, et l'allergie signalée est confirmée avant tout envoi.</p>
             </li>
             <li class="chapitre">
-              <p class="chapitre-nom">02 · Bar et cuisine synchronisés</p>
-              <p class="chapitre-texte">Le bon part tout seul : les boissons au bar, les plats en cuisine. Chaque poste ne voit que ce qui le concerne, et tous les téléphones partagent le même service.</p>
+              <p class="chapitre-texte"><strong>Bar et cuisine synchronisés.</strong> Le bon part tout seul : les boissons au bar, les plats en cuisine. Chaque poste ne voit que ce qui le concerne, et tous les téléphones partagent le même service.</p>
             </li>
             <li class="chapitre">
-              <p class="chapitre-nom">03 · Un seul trajet</p>
-              <p class="chapitre-texte">Seul le serveur de la table est prévenu : « 12, prête en cuisine. » Il n'a plus à aller vérifier, il part chercher le plateau au bon moment.</p>
+              <p class="chapitre-texte"><strong>Un seul trajet.</strong> Seul le serveur de la table est prévenu : « 12, prête en cuisine. » Il n'a plus à aller vérifier, il part chercher le plateau au bon moment.</p>
             </li>
           </ol>
 
@@ -99,13 +95,10 @@
           </dl>
 
           <div class="actions">
-            <button class="pilule fantome lancer-demo" type="button">
-              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 3l8 5-8 5z" fill="currentColor"/></svg>
+            <button class="pilule" type="button" data-ouvrir="tiroir">Accès équipe</button>
+            <button class="lien-fleche lancer-demo" type="button">
               Lancer la démo
-            </button>
-            <button class="pilule" type="button" data-ouvrir="tiroir">
-              Accès équipe
-              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg viewBox="0 0 8 14" aria-hidden="true" focusable="false"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </div>
         </div>
@@ -126,7 +119,7 @@
   <dialog class="tiroir" id="tiroir" aria-labelledby="titre-connexion">
     <div class="tiroir-corps">
       <header class="tiroir-tete">
-        <p class="etiquette"><i class="point"></i>Accès équipe</p>
+        <p class="etiquette">Accès équipe</p>
         <button class="fermer" type="button" data-fermer aria-label="Fermer">
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
@@ -181,7 +174,7 @@
   <dialog class="tiroir" id="securite" aria-labelledby="titre-securite">
     <div class="tiroir-corps">
       <header class="tiroir-tete">
-        <p class="etiquette"><i class="point"></i>Sécurité</p>
+        <p class="etiquette">Sécurité</p>
         <button class="fermer" type="button" data-fermer aria-label="Fermer">
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         </button>
@@ -195,6 +188,7 @@
         <li><b>Un site fermé aux scripts extérieurs.</b> Aucun script, aucune police ni image d'un autre site : la page ne charge que ses propres fichiers.</li>
         <li><b>Base de données verrouillée.</b> Les clés publiques n'ont aucun droit sur les tables du service, et le serveur revérifie chaque opération.</li>
       </ul>
+      <p class="pied-tiroir">Salas, version {{VERSION}}</p>
     </div>
   </dialog>
 

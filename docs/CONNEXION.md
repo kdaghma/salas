@@ -8,11 +8,17 @@ table `profils`, choisit la page :
 | `admin` | `admin.html` (espace responsable) |
 | `serveur`, `barman`, `cuisine` | `index.html` (la caisse) |
 
-Avant le formulaire, une courte présentation animée : la salle en 3D, les serveurs qui se
-déplacent quand on fait défiler la page, puis le plateau qui arrive avec le formulaire. Le bouton
-« Se connecter » en haut y mène tout de suite. Lors des visites suivantes, la page s'ouvre
-directement sur le plateau. Si une personne est déjà connectée, la page l'envoie directement sur sa
-page.
+La page est aussi la **vitrine de Salas** (0.10.0) : une maquette 3D de la salle, un moniteur « Sala
+Voice & Flux » et trois chapitres racontent un service au fil du défilement (voir
+[INTERFACE.md](INTERFACE.md), « Accueil et connexion »). Le formulaire est dans un **tiroir** qui
+s'ouvre avec « Accès équipe » (en haut de la page). Si une personne est déjà connectée, la page
+l'envoie directement sur sa page ; sur un téléphone déjà utilisé pour se connecter, le tiroir
+s'ouvre tout seul.
+
+**Mode démo** : « Lancer la démo » fait défiler la présentation toute seule (30 s), sans compte ni
+mot de passe : un prospect peut voir la commande vocale, la synchro bar et cuisine, puis le trajet du
+serveur. La démo est **entièrement simulée** (aucun micro, aucun appel réseau, aucune donnée de
+restaurant) et le moniteur le dit : pastille « SIMULATION ».
 
 ## Mettre en place (une seule fois, environ 10 minutes)
 
@@ -84,7 +90,7 @@ seule pour les comptes, et chacun ne lit que sa propre ligne.
 | Pas de réseau | « Pas de connexion Internet » |
 | Réseau qui ne répond pas en 10 s | « Le réseau est trop lent. Réessayez. » |
 | Trop d'essais (limite de Supabase) | « Trop d'essais. Attendez quelques minutes puis réessayez. » |
-| Compte sans ligne dans `profils` | « Ce compte n'a pas encore de rôle. Demandez à votre responsable de l'ajouter. » |
+| Compte sans ligne dans `profils`, ou rôle inconnu | « Profil introuvable — contactez votre responsable » (la session est annulée) |
 | E-mail pas encore confirmé | « Adresse e-mail pas encore confirmée : ouvrez le lien reçu par e-mail. » |
 | Lien e-mail expiré ou déjà utilisé | « Ce lien a expiré ou a déjà servi. Redemandez « Mot de passe oublié ». » |
 | Variables absentes dans Vercel | « La connexion n'est pas encore configurée… » (bouton bloqué) |
@@ -101,14 +107,21 @@ Le bouton est bloqué une minute après chaque envoi.
 **Téléphone partagé** : ouvrir `login.html?sortie` déconnecte le compte en cours, et le suivant
 peut se connecter. L'espace admin a un bouton « Se déconnecter ».
 
-**Réglage « Réduire les animations »** de l'iPhone : la présentation reste immobile et le plateau
-est déjà posé.
+**Réglage « Réduire les animations »** de l'iPhone : l'onde du moniteur est figée, le texte apparaît
+d'un coup, la maquette 3D n'est redessinée que lorsque la page défile, le tiroir s'ouvre sans
+glisser, et la démo passe par trois arrêts sur image.
+
+**Sans WebGL** (vieux téléphone, accélération graphique coupée) : la maquette 3D est simplement
+absente, le texte, le moniteur et la connexion fonctionnent, et Three.js n'est pas téléchargé.
 
 ## Comment ça marche
 
 | Fichier | Rôle |
 |---|---|
-| `login.html`, `login.css`, `login.js` | La page : présentation animée, formulaires, redirection |
+| `login.html`, `login.css`, `login.js` | La page : présentation, tiroir de connexion, démo, redirection |
+| `histoire.js` | Le récit : jalons du service, caméra, trajets, étiquettes (pur, sans DOM : testé) |
+| `hud.js` | Le moniteur « Sala Voice & Flux » : onde, transcription, journal (simulé) |
+| `scene3d.js` | La maquette 3D (Three.js), chargée à la demande |
 | `auth.js` | Appels à Supabase Auth avec `fetch`, sans bibliothèque ; session ; messages d'erreur en français |
 | `admin.html`, `admin.js` | Espace responsable : pour l'instant l'accueil, l'accès à la caisse et la déconnexion |
 | `api/config.js` | Donne à la page l'adresse Supabase et la clé publique (`/api/config`) |
@@ -122,21 +135,36 @@ est déjà posé.
 4. Elle ouvre la page du rôle avec `location.replace`, si bien que le bouton « retour » ne ramène
    pas à la connexion.
 
+La maquette 3D (`scene3d.js` et Three.js, environ 145 kB compressés) n'est téléchargée qu'**après**
+la vérification de la session : une personne déjà connectée n'attend pas la 3D. Les polices sont des
+fichiers du site (aucun service extérieur).
+
 Ce qui est gardé sur l'appareil (localStorage) :
 - `salle.connexion` : les jetons de la session, l'identifiant et l'heure d'expiration. **Jamais
   le mot de passe.**
-- `salle.intro-vue` : la présentation a déjà été vue.
+- `salle.acces-rapide` : ce téléphone a déjà servi à se connecter (le tiroir s'ouvre tout seul).
+  Il ne contient que `1`, jamais un nom ni un mot de passe.
 
-**Modifier la présentation**
-- Les textes sont dans `login.html`, dans les éléments `<li class="etape">`.
-- Dans `login.css` :
-  - la position de chaque serveur à chaque étape est réglée par
-    `.scene[data-etape="N"] .serveur.a { left; top }`, en pourcentage du sol ;
-  - l'angle de la caméra est réglé par `.scene[data-etape="N"] .salle3d`.
-- L'étape qui suit la dernière légende est celle du plateau (aujourd'hui l'étape 5). Si vous
-  ajoutez une légende, décalez d'un cran les règles de l'étape du plateau.
-- Le script ne pose aucun style. Il change seulement l'attribut `data-etape` et des classes,
-  parce que la CSP interdit les styles en ligne.
+**Modifier la présentation** (voir aussi [INTERFACE.md](INTERFACE.md), « Où modifier quoi »)
+- Les **textes** (titre, trois chapitres, trois mesures) sont dans `login.html`.
+- Le **scénario** est dans `histoire.js`, écrit une seule fois pour tout le monde :
+  - `JALONS` : à quelle progression (0 à 1) chaque moment du service a lieu. La 3D (étiquettes,
+    serveur, caméra) et le journal du moniteur (`hud.js`) s'appuient sur les mêmes valeurs, donc
+    restent d'accord ; un test le vérifie ;
+  - `CLES_CAMERA` : sept poses de caméra réparties sur le défilement ;
+  - `MONDE` : la salle (tables, bar, cuisine), en unités arbitraires ;
+  - `SEQUENCES` : le texte des étiquettes flottantes à chaque jalon.
+- Les **phrases dictées** et les lignes du journal sont dans `hud.js` (`EVENEMENTS`, `AMBIANCE`,
+  `DEMARRAGE`). Ce sont des textes de démonstration : aucune donnée réelle.
+- L'**apparence** (couleurs, polices, tailles) est dans `login.css`, variables `:root` en haut.
+- Les trois chapitres durent chacun un tiers du défilement ; la durée de la démo est `DUREE_DEMO`
+  dans `login.js`.
+- Le script ne pose aucun style. Il change seulement des classes et des attributs, parce que la CSP
+  interdit les styles en ligne.
+- **Chiffres** : la page n'affiche aucune performance inventée. Si vous mesurez une latence ou un
+  temps gagné chez un restaurant, vous pouvez l'ajouter dans `<dl class="mesures">` de `login.html`.
+  Une latence de reconnaissance vocale « sous la seconde » est à vérifier avant d'être promise : elle
+  dépend du réseau et des services d'IA.
 
 ## Sécurité (résumé)
 
@@ -152,7 +180,13 @@ Le détail est dans [SECURITE.md](SECURITE.md), section « Page de connexion ».
   - la session ouverte par un lien e-mail n'est gardée qu'après le choix du nouveau mot de passe.
 - Les jetons d'un lien e-mail sont effacés de l'adresse dès l'ouverture de la page.
 - Redirections vers une liste fixe de pages : aucune adresse venue de l'extérieur n'est suivie.
-- Tous les textes sont affichés avec `textContent` : aucun HTML n'est interprété.
+- Tous les textes sont affichés avec `textContent` : aucun HTML n'est interprété. Le moniteur
+  simulé n'écrit que des textes écrits dans `hud.js`.
+- La page ne charge **aucune ressource d'un autre site** : Three.js et les polices sont dans le
+  site (la CSP `script-src 'self'` bloquerait un CDN, et un script d'un tiers sur une page de mot de
+  passe serait un risque). Les nouvelles dépendances sont épinglées à la version exacte et
+  vérifiées par `npm audit`.
+- La simulation n'utilise ni micro, ni réseau, ni stockage (testé par lecture du code).
 
 ## Limites (prochaines étapes)
 
@@ -178,9 +212,11 @@ Le détail est dans [SECURITE.md](SECURITE.md), section « Page de connexion ».
 | Problème | Solution |
 |---|---|
 | « La connexion n'est pas encore configurée » | Ajouter `SUPABASE_URL` et `SUPABASE_ANON_KEY` dans Vercel (clé **publique**), puis redéployer |
-| « Ce compte n'a pas encore de rôle » | Ajouter sa ligne dans `profils` (SQL plus haut) |
+| « Profil introuvable — contactez votre responsable » | Ajouter sa ligne dans `profils` avec un rôle valable (SQL plus haut) |
 | « La table « profils » n'existe pas encore » | Relancer `supabase/schema.sql` dans SQL Editor |
 | L'e-mail « mot de passe oublié » n'arrive pas | Brancher le service d'envoi (étape 4) ; regarder les courriers indésirables |
 | Le lien ouvre la caisse au lieu de « Nouveau mot de passe » | Site URL et Redirect URLs doivent finir par `/login.html` (étape 2) |
 | Toujours renvoyé sur la même page | Une session est ouverte : `login.html?sortie` pour changer de compte |
 | Tester sur le PC | `npx vercel dev`, puis `http://localhost:3000/login.html` (`npm run dev` ne sert pas `/api/config`) |
+| Pas de maquette 3D | Normal sans WebGL (ou si le téléphone économise la batterie) : le reste de la page marche |
+| Badge « v0.10.0 » faux | Il vient de `package.json` : changer la version là, puis `npm run build` |

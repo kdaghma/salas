@@ -1,5 +1,5 @@
 // Le récit de la page d'accueil (login.html) : chapitres, jalons du service, caméra, trajets,
-// étiquettes et courbes de niveau.
+// et étiquettes.
 //
 // Ce fichier ne touche ni au DOM ni à Three.js : tout est calculé à partir d'un seul nombre, la
 // progression p (0 → 1), qui vient du défilement de la page ou de la démo. scene3d.js dessine,
@@ -151,31 +151,32 @@ export function serveur(p) {
 // Étiquettes flottantes : le texte affiché au-dessus de la table 12, du bar et de la cuisine
 // ---------------------------------------------------------------------------
 
-// [progression de départ, texte, ton] ; un texte null efface l'étiquette. Tons : orange, sombre, vert.
+// [progression de départ, texte, ton] ; un texte null efface l'étiquette.
+// Tons : neutre (en attente), actif (bleu : en cours ou prêt), alerte (orange : à confirmer), valide (vert : terminé).
 const SEQUENCES = Object.freeze({
   t12: [
-    [JALONS.ecoute, "TBL 12 · ÉCOUTE", "sombre"],
-    [JALONS.voix, "TBL 12 · COMMANDE VOCALE", "orange"],
-    [JALONS.ordre, "TBL 12 · ALLERGIE À CONFIRMER", "orange"],
-    [JALONS.envoye, "TBL 12 · COMMANDE ENVOYÉE", "orange"],
-    [JALONS.enCours, "TBL 12 · EN PRÉPARATION", "sombre"],
-    [JALONS.cuisinePret, "TBL 12 · PLAT PRÊT", "orange"],
-    [JALONS.plateau, "TBL 12 · EN ROUTE", "sombre"],
-    [JALONS.servi, "TBL 12 · SERVI", "vert"],
+    [JALONS.ecoute, "Table 12 · à l'écoute", "neutre"],
+    [JALONS.voix, "Table 12 · commande vocale", "actif"],
+    [JALONS.ordre, "Table 12 · allergie à confirmer", "alerte"],
+    [JALONS.envoye, "Table 12 · commande envoyée", "actif"],
+    [JALONS.enCours, "Table 12 · en préparation", "neutre"],
+    [JALONS.cuisinePret, "Table 12 · plat prêt", "actif"],
+    [JALONS.plateau, "Table 12 · en route", "neutre"],
+    [JALONS.servi, "Table 12 · servie", "valide"],
   ],
   bar: [
-    [JALONS.enCours, "BAR · 2 BOISSONS", "sombre"],
-    [JALONS.barPret, "BAR · PRÊT", "orange"],
-    [JALONS.plateau, null, "sombre"],
+    [JALONS.enCours, "Bar · 2 boissons", "neutre"],
+    [JALONS.barPret, "Bar · prêt", "actif"],
+    [JALONS.plateau, null, "neutre"],
   ],
   cuisine: [
-    [JALONS.enCours, "CUISINE · 2 ENTRECÔTES", "sombre"],
-    [JALONS.cuisinePret, "PASSE · PRÊT", "orange"],
-    [JALONS.plateau + 0.04, null, "sombre"],
+    [JALONS.enCours, "Cuisine · 2 entrecôtes", "neutre"],
+    [JALONS.cuisinePret, "Passe · prêt", "actif"],
+    [JALONS.plateau + 0.04, null, "neutre"],
   ],
   // L'image du chapitre 3 : le trajet d'avant, et celui d'aujourd'hui
-  sans: [[0.58, "SANS SALAS", "sombre"], [0.84, null, "sombre"]],
-  avec: [[JALONS.alerte, "AVEC SALAS", "orange"], [JALONS.servi, null, "orange"]],
+  sans: [[0.58, "Sans Salas", "neutre"], [0.84, null, "neutre"]],
+  avec: [[JALONS.alerte, "Avec Salas", "actif"], [JALONS.servi, null, "actif"]],
 });
 
 export function etiquettes(p) {
@@ -220,54 +221,4 @@ export function poseCamera(p) {
     elevation: mix((c) => c.elevation),
     distance: mix((c) => c.distance),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Relief : courbes de niveau autour de la salle (fond « carte topographique »)
-// ---------------------------------------------------------------------------
-
-export const relief = (x, z) =>
-  Math.sin(x * 0.31 + 1.3) * Math.cos(z * 0.27 - 0.4) + 0.6 * Math.sin((x + z) * 0.19 + 0.8) + 0.35 * Math.sin(x * 0.71 - z * 0.52);
-
-// Courbes de niveau d'un champ f(x, z) par « marching squares » : [x1, z1, x2, z2, …], un segment
-// par groupe de quatre nombres.
-export function courbesDeNiveau(champ, { x0, x1, z0, z1, pas, niveaux }) {
-  const nx = Math.floor((x1 - x0) / pas) + 1;
-  const nz = Math.floor((z1 - z0) / pas) + 1;
-  const v = new Float32Array(nx * nz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = champ(x0 + i * pas, z0 + j * pas);
-  const segments = [];
-  const frac = (a, b, niv) => (b === a ? 0.5 : (niv - a) / (b - a));
-  for (const niv of niveaux) {
-    for (let j = 0; j < nz - 1; j++) {
-      for (let i = 0; i < nx - 1; i++) {
-        const a = v[j * nx + i], b = v[j * nx + i + 1], c = v[(j + 1) * nx + i + 1], d = v[(j + 1) * nx + i];
-        const cas = (a > niv ? 1 : 0) | (b > niv ? 2 : 0) | (c > niv ? 4 : 0) | (d > niv ? 8 : 0);
-        if (cas === 0 || cas === 15) continue;
-        const px = x0 + i * pas, pz = z0 + j * pas;
-        const haut = [px + pas * frac(a, b, niv), pz];
-        const droite = [px + pas, pz + pas * frac(b, c, niv)];
-        const bas = [px + pas * frac(d, c, niv), pz + pas];
-        const gauche = [px, pz + pas * frac(a, d, niv)];
-        const lier = (u, w) => segments.push(u[0], u[1], w[0], w[1]);
-        switch (cas) {
-          case 1: case 14: lier(gauche, haut); break;
-          case 2: case 13: lier(haut, droite); break;
-          case 3: case 12: lier(gauche, droite); break;
-          case 4: case 11: lier(droite, bas); break;
-          case 6: case 9: lier(haut, bas); break;
-          case 7: case 8: lier(gauche, bas); break;
-          case 5: lier(gauche, haut); lier(droite, bas); break;
-          case 10: lier(haut, droite); lier(gauche, bas); break;
-        }
-      }
-    }
-  }
-  return new Float32Array(segments);
-}
-
-// Luminosité d'un point du relief : nulle dans la salle, de plus en plus visible vers le bord
-export function luminositeRelief(x, z) {
-  const d = Math.hypot(Math.max(0, Math.abs(x) - MONDE.demiLargeur), Math.max(0, Math.abs(z) - MONDE.demiProfondeur));
-  return lisser(d / 6);
 }

@@ -817,45 +817,30 @@ await test("récit : le serveur reste dans la salle, n'avance que vers la table,
 });
 
 await test("récit : étiquettes de la scène en liste fermée (tons connus, textes courts), cohérentes avec le service", () => {
-  const tons = new Set(["orange", "sombre", "vert"]);
+  const tons = new Set(["neutre", "actif", "alerte", "valide"]);
   for (let i = 0; i <= 1000; i++) {
     const e = R.etiquettes(i / 1000);
     assert.deepEqual(Object.keys(e).sort(), ["avec", "bar", "cuisine", "sans", "t12"]);
     for (const v of Object.values(e)) if (v) {
       assert.ok(tons.has(v.ton), `ton ${v.ton}`);
       assert.ok(typeof v.texte === "string" && v.texte.length > 0 && v.texte.length <= 32, `texte ${v.texte}`);
-      assert.ok(!/[<>&"'`]/.test(v.texte), "aucun caractère HTML dans une étiquette");
+      assert.ok(!/[<>&"`]/.test(v.texte), "aucun caractère HTML dans une étiquette");
     }
   }
-  assert.deepEqual(R.etiquettes(0).t12, { texte: "TBL 12 · ÉCOUTE", ton: "sombre" });
-  assert.deepEqual(R.etiquettes(1).t12, { texte: "TBL 12 · SERVI", ton: "vert" });
-  assert.equal(R.etiquettes(0.5).bar.texte, "BAR · PRÊT");
-  assert.equal(R.etiquettes(0.5).cuisine.texte, "CUISINE · 2 ENTRECÔTES");
-  assert.equal(R.etiquettes(0.7).cuisine.texte, "PASSE · PRÊT");
-  assert.equal(R.etiquettes(0.9).avec.texte, "AVEC SALAS");
+  assert.deepEqual(R.etiquettes(0).t12, { texte: "Table 12 · à l'écoute", ton: "neutre" });
+  assert.deepEqual(R.etiquettes(1).t12, { texte: "Table 12 · servie", ton: "valide" });
+  assert.equal(R.etiquettes(0.5).bar.texte, "Bar · prêt");
+  assert.equal(R.etiquettes(0.5).cuisine.texte, "Cuisine · 2 entrecôtes");
+  assert.equal(R.etiquettes(0.7).cuisine.texte, "Passe · prêt");
+  assert.equal(R.etiquettes(0.9).avec.texte, "Avec Salas");
   assert.equal(R.etiquettes(0.9).sans, null, "« sans Salas » disparaît avant la fin");
   assert.equal(R.etiquettes(1).avec, null);
   assert.doesNotThrow(() => R.etiquettes(NaN));
-  assert.equal(R.etiquettes(-5).t12.texte, "TBL 12 · ÉCOUTE");
+  assert.equal(R.etiquettes(-5).t12.texte, "Table 12 · à l'écoute");
 });
 
-await test("récit : courbes de niveau finies et dans la zone, aucune courbe sur un champ plat, relief éteint dans la salle", () => {
-  const zone = { x0: -20, x1: 20, z0: -14, z1: 14, pas: 0.5, niveaux: [-0.8, -0.2, 0.4, 1] };
-  const seg = R.courbesDeNiveau(R.relief, zone);
-  assert.ok(seg instanceof Float32Array && seg.length % 4 === 0 && seg.length > 400);
-  for (let i = 0; i < seg.length; i += 2) {
-    assert.ok(Number.isFinite(seg[i]) && Number.isFinite(seg[i + 1]));
-    assert.ok(seg[i] >= -20.001 && seg[i] <= 20.001 && seg[i + 1] >= -14.001 && seg[i + 1] <= 14.001, "segment dans la zone");
-  }
-  assert.equal(R.courbesDeNiveau(() => 0, zone).length, 0);
-  assert.equal(R.luminositeRelief(0, 0), 0);
-  assert.equal(R.luminositeRelief(R.MONDE.demiLargeur, 0), 0);
-  assert.equal(R.luminositeRelief(R.MONDE.demiLargeur + 3, 0), 0.5);
-  assert.equal(R.luminositeRelief(100, 100), 1);
-});
-
-await test("moniteur : heure UTC, texte coupé par caractère entier, scénario sur les jalons de la scène, aucun HTML", () => {
-  assert.equal(M.formaterHeure(new Date("2026-12-15T12:41:08.999Z")), "12:41:08Z");
+await test("moniteur : heure locale, texte coupé par caractère entier, scénario sur les jalons de la scène, aucun HTML", () => {
+  assert.equal(M.formaterHeure(new Date(2026, 11, 15, 12, 41, 8, 999)), "12:41:08");
   assert.equal(M.debut("a🙂é", 2), "a🙂", "un caractère de deux unités n'est jamais coupé en deux");
   assert.equal(M.debut("abc", -4), "");
   assert.equal(M.debut("abc", 99), "abc");
@@ -869,7 +854,7 @@ await test("moniteur : heure UTC, texte coupé par caractère entier, scénario 
     assert.ok(genres.has(l.genre), `genre ${l.genre}`);
     for (const t of [l.id, l.message, l.statut]) {
       assert.ok(typeof t === "string" && t.length > 0 && t.length <= 40, `texte ${t}`);
-      assert.ok(!/[<>&"'`\\]/.test(t), `aucun caractère HTML dans « ${t} »`);
+      assert.ok(!/[<>&"`\\]/.test(t), `aucun caractère HTML dans « ${t} »`);
     }
   }
   for (const e of M.EVENEMENTS) if (e.voix) {
@@ -897,7 +882,7 @@ await test("moniteur : le journal suit le récit (rejoué si on remonte, sans re
   const sauve = ["window", "document", "ResizeObserver", "cancelAnimationFrame"].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   Object.assign(globalThis, { window: { devicePixelRatio: 1 }, document: { createElement: (nom) => new Faux(nom), hidden: false }, ResizeObserver: class { observe() {} disconnect() {} }, cancelAnimationFrame: () => {} });
   try {
-    const hud = M.creerHud(racine, { animer: false, maintenant: () => new Date("2026-12-15T12:00:00Z") });
+    const hud = M.creerHud(racine, { animer: false, maintenant: () => new Date(2026, 11, 15, 12, 0, 0) });
     const lignes = () => journal.enfants.map((li) => li.enfants.map((s) => s.textContent).join(" "));
     const phrase = "Table 12 : deux entrecôtes saignantes, deux cafés. Allergie arachide.";
     assert.equal(journal.enfants.length, M.DEMARRAGE.length, "le moniteur démarre avec ses lignes de démarrage");
@@ -905,12 +890,12 @@ await test("moniteur : le journal suit le récit (rejoué si on remonte, sans re
     assert.equal(journal.enfants.length, M.DEMARRAGE.length, "au repos, rien ne se répète");
     hud.definirProgression(0.03);
     assert.equal(texte.textContent, phrase);
-    assert.equal(invite.textContent, ">");
-    assert.match(lignes().at(-1), /^12:00:00Z SALA ÉCOUTE · SERVEUR A EN LIGNE$/);
+    assert.equal(invite.textContent, "Serveur");
+    assert.match(lignes().at(-1), /^12:00:00 Salas · écoute le serveur A En ligne$/);
     hud.definirProgression(0.03);
     assert.equal(journal.enfants.length, M.DEMARRAGE.length + 1, "un événement n'est joué qu'une fois");
     hud.definirProgression(0.7);
-    assert.equal(invite.textContent, "<", "l'oreillette répond");
+    assert.equal(invite.textContent, "Salas", "l'oreillette répond");
     assert.equal(texte.textContent, "12, prête en cuisine.");
     const n = journal.enfants.length;
     hud.definirProgression(0.67);
@@ -918,13 +903,13 @@ await test("moniteur : le journal suit le récit (rejoué si on remonte, sans re
     assert.equal(journal.enfants.length, n, "un léger recul ne rejoue pas l'événement");
     hud.definirProgression(1);
     assert.equal(journal.enfants.length, 6, "six lignes au plus");
-    assert.match(lignes().at(-1), /SRV-A → TBL-12 SERVI$/);
+    assert.match(lignes().at(-1), /Table 12 · plateau servi Terminé$/);
     for (const li of journal.enfants) {
       for (const c of li.enfants.at(-1).classes) assert.ok(["ok", "pret", "cours", "alerte"].includes(c), `classe de statut ${c}`);
     }
     hud.definirProgression(0);
     assert.equal(texte.textContent, "", "on remonte tout en haut : tout est remis à zéro");
-    assert.equal(invite.textContent, ">");
+    assert.equal(invite.textContent, "");
     assert.equal(journal.enfants.length, M.DEMARRAGE.length);
     hud.definirProgression(0.03);
     assert.equal(texte.textContent, phrase, "et le récit se rejoue");
@@ -1004,14 +989,14 @@ await test("CSP : aucune source extérieure pour scripts, styles, polices et ima
 await test("dépendances de l'accueil : versions exactes, verrou à jour, polices embarquées présentes", () => {
   const pkg = JSON.parse(lire("package.json"));
   const verrou = JSON.parse(lire("package-lock.json"));
-  for (const nom of ["three", "@fontsource/barlow-condensed", "@fontsource/inter", "@fontsource/jetbrains-mono"]) {
+  for (const nom of ["three", "@fontsource/inter"]) {
     assert.match(pkg.dependencies[nom], /^\d+\.\d+\.\d+$/, `${nom} : version exacte, sans ^ ni ~`);
     assert.equal(verrou.packages[`node_modules/${nom}`].version, pkg.dependencies[nom], `${nom} : package-lock.json à jour`);
   }
   assert.equal(verrou.version, pkg.version, "package-lock.json : même version que package.json");
   assert.equal(verrou.packages[""].version, pkg.version);
   const fichiers = [...lire("login.css").matchAll(/url\("(\.\/node_modules\/@fontsource\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
-  assert.ok(fichiers.length >= 5, "cinq graisses de polices au moins");
+  assert.ok(fichiers.length >= 4, "quatre graisses de la police au moins");
   for (const f of fichiers) assert.ok(existsSync(new URL(`../${f.slice(2)}`, import.meta.url)), `police absente : ${f}`);
 });
 

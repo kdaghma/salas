@@ -1,8 +1,16 @@
 # Interface
 
-L'écran imite une caisse de restaurant moderne : sombre, sobre et haut de gamme.
+Deux directions visuelles cohabitent :
 
-## Direction visuelle : les règles
+- **la caisse** (`index.html`, `styles.css`, `src/`) imite une caisse de restaurant moderne : sombre,
+  sobre et haut de gamme ;
+- **l'accueil et la connexion** (`login.html`, `admin.html`, `login.css`) forment la vitrine de Salas :
+  une page produit sombre (fond noir, texte blanc et gris, bouton bleu en pilule, cartes en verre ;
+  section « Identité visuelle de l'accueil » plus bas).
+
+## Direction visuelle de la caisse : les règles
+
+Ces règles valent pour **la caisse** seulement.
 
 - **Sobre** : fond presque noir, texte blanc cassé. Il n'y a qu'un seul « bouton principal » visible
   à la fois, en blanc cassé sur fond sombre.
@@ -37,36 +45,74 @@ dans l'ordre d'apparition des catégories dans la carte (fonction `teinte`).
 produit par les composants React (ni `style={…}`). La politique de sécurité (CSP) les bloque. Tout passe par une classe de
 `styles.css` (par exemple `.pleine` pour occuper toute la largeur d'une grille).
 
+## Identité visuelle de l'accueil et de la connexion (0.10.0)
+
+Idée : une **page produit sombre**, calme et lisible, comme on en voit chez les grandes marques
+d'électronique. Le style d'une page produit Apple a servi de référence (fond noir, grands titres
+blancs, texte gris, grandes cartes arrondies, bouton bleu en pilule) ; rien n'en est copié : ni
+police, ni image, ni nom. Une première direction « télémétrie orange » a été écartée avant la sortie.
+
+| Élément | Valeur | Où |
+|---|---|---|
+| Fond | noir pur `#000` (rien d'autre : ni grille, ni grain) | `--fond` |
+| Texte | blanc `#f5f5f7`, gris `#a1a1a6` (lecture) et `#86868b` (secondaire) | `--blanc`, `--doux`, `--tres-doux` |
+| Accent | bleu : `#0071e3` pour les boutons, `#2997ff` pour le texte, les traits et les points | `--bleu`, `--bleu-vif` |
+| États | vert `#30d158` = terminé, orange `#ff9f0a` = à confirmer, rouge `#ff453a` = erreur | `--vert`, `--orange`, `--rouge` |
+| Cartes | verre : `rgba(29,29,31,.72)`, flou 20 px, bord `rgba(255,255,255,.1)`, arrondi 20 à 28 px | `--verre`, `--verre-bord` |
+| Police | Inter 400 / 500 / 600 / 700, titres en 600 avec lettres resserrées, jamais de capitales | `--texte` |
+| Boutons | pilules (`980px`) bleues ; lien d'action à chevron (« Lancer la démo › ») | `.pilule`, `.lien-fleche` |
+
+- La police est **embarquée** (paquet `@fontsource/inter`, copié par Vite dans `dist/assets`) : la
+  page ne charge rien d'un autre site (la CSP l'interdirait, et un script d'un tiers sur une page de
+  mot de passe serait un risque).
+- Le moniteur et la maquette 3D sont des **décors** : ils sont cachés aux lecteurs d'écran
+  (`aria-hidden`). Les textes des trois chapitres restent dans la page, lisibles sans 3D ni JavaScript.
+- Champs de 56 px, texte de 17 px (iOS ne zoome pas la page), boutons de 52 à 56 px, marges de
+  sécurité (`env(safe-area-inset-*)`), hauteur `svh` : la page est pensée pour **Safari sur iPhone**
+  (écran visible d'environ 390 × 664 px avec les barres).
+- Le réglage « Réduire les animations » est respecté : onde figée, texte instantané, scène dessinée
+  seulement quand elle change, tiroir sans glissement, démo en trois arrêts sur image.
+
 ## Les écrans
 
-**Page de connexion par compte** (`login.html`, 0.9.0, JavaScript simple sans React ; détail dans
+**Accueil et connexion** (`login.html`, 0.10.0, JavaScript simple sans React ; détail dans
 [CONNEXION.md](CONNEXION.md)) :
-- *Présentation* (première visite) : la salle vue en 3D, en CSS seulement. On y voit le bar, la
-  passe de la cuisine, cinq tables numérotées et trois serveurs dessinés comme des silhouettes
-  (chemise blanche, tablier noir, assiette sur le bras levé). Chaque légende qui monte en faisant
-  défiler la page change d’étape :
-  - la caméra tourne ;
-  - les serveurs **marchent** vers leur nouvelle place (jambes et léger rebond, seulement pendant
-    le déplacement) ;
-  - selon l’étape : une bulle « Table 12… », les bons imprimés qui sortent au bar et en cuisine,
-    la pastille « Prêt » verte et la bulle « Oreillette » au-dessus du seul serveur concerné,
-    puis « Réglée » sur la table 12.
-- *Plateau* (fin du défilement) : le plateau arrive de la droite, incliné, puis se pose à plat
-  avec le **ticket de connexion** :
-  - en-tête en police à chasse fixe et ligne pointillée, comme un ticket de caisse ;
-  - champs de 58 px, texte en 17 px (pas de zoom sur iPhone), bouton « Se connecter » de 60 px ;
-  - « Afficher » dans le champ du mot de passe, lien « Mot de passe oublié ? ».
+- *Barre du haut* (verre sombre) : monogramme, « Salas » et, dessous, le nom du chapitre en cours
+  (`#nav-section`, mis à jour par `login.js`), liens Architecture / Sécurité / Démo, pilule bleue
+  « Accès équipe ». La version (`package.json`) est au bas du panneau « Sécurité ».
+- *Fond* : la maquette 3D (`scene3d.js`, Three.js) sur le noir : la salle (bar, cuisine et passe,
+  tables 03, 07, 09, 12, 14), lignes de liaison et flux lumineux, brouillard, poussière, léger effet de profondeur à la souris (au gyroscope sur Android).
+- *Colonne de gauche* : le moniteur « Sala Voice & Flux » marqué **SIMULATION** (onde vocale,
+  transcription qui se tape, journal qui défile), puis « Chaque serveur a son copilote. », le rail
+  des trois chapitres, le texte du chapitre en cours, trois mesures et les boutons « Lancer la démo »
+  et « Accès équipe ». Sur téléphone, tout s'empile : moniteur, fenêtre 3D, texte.
+- *Le défilement raconte un service* en trois chapitres (un seul nombre, la progression p de 0 à 1,
+  pilote la 3D, le moniteur et le rail) :
+  1. **Commande vocale** : le serveur dicte « Table 12, deux entrecôtes saignantes… », l'allergie
+     est à confirmer ;
+  2. **Bar et cuisine synchronisés** : la caméra zoome sur la passe, les bons partent, « Prêt » passe
+     en bleu ;
+  3. **Un seul trajet** : « 12, prête en cuisine » dans l'oreillette, le serveur prend le plateau
+     et l'apporte ; l'image « Sans Salas » (zigzag) puis « Avec Salas » (un seul trajet).
+- *Démo* : « Lancer la démo » fait défiler la page toute seule (30 s). Un geste (molette, doigt,
+  clavier) ou « Accès équipe » arrête la démo. À la fin : « Démo terminée », « Rejouer » et
+  « Accès équipe ».
+- *Tiroir de connexion* (en verre ; feuille du bas sur téléphone, carte au centre sur ordinateur) : « Bon
+  service. », e-mail, mot de passe avec « Afficher », bouton bleu « Se connecter » (roue et
+  « Connexion sécurisée… » pendant l'appel), « Mot de passe oublié ? ». Le panneau « Sécurité »
+  (lien du haut) donne six faits vérifiables dans le code.
+- *Écran « Reconnexion… »* pendant la vérification d'une session déjà ouverte ; sur un téléphone déjà
+  utilisé pour se connecter, le tiroir s'ouvre tout seul.
+- *Sans WebGL* (vieux téléphone, accélération coupée) : pas de 3D, tout le reste marche, et Three.js
+  n'est pas téléchargé.
+- *Pas de chiffre inventé* : les trois mesures sont qualitatives (« À la voix », « Confirmées »,
+  « Salle · Bar · Cuisine »). Pour afficher un chiffre (une latence, un temps gagné), il faut une
+  valeur **mesurée** : la remplacer dans `<dl class="mesures">` de `login.html`.
+- Le script ne pose aucun style : il change des classes (`scene-prete`, `defile`, `demo`, `sortie`,
+  `verification`, `actif`, `ouvert`) et des attributs.
 
-  Après la connexion, le plateau repart vers la gauche. Pendant qu’une session déjà ouverte est
-  vérifiée, l’écran « Reconnexion… » s’affiche.
-- Couleurs de la caisse uniquement. Le vert « Prêt » / « Réglée » et le rouge des erreurs ne
-  servent qu’à leur sens. Aucun dégradé, aucun halo.
-- Le réglage « Réduire les animations » coupe tout mouvement.
-- Le script ne pose aucun style : il change l’attribut `data-etape` de la scène et des classes
-  (`anime`, `marche`, `arrive`, `part`, `au-plateau`, `verification`).
-
-**Espace responsable** (`admin.html`) : le même ticket, avec « Bonjour, prénom », la liste de ce
-qui arrive bientôt, « Ouvrir la caisse » et « Se déconnecter ».
+**Espace responsable** (`admin.html`) : même univers que l'accueil (fond noir, carte en verre) ; une carte avec « Bonjour, prénom », la liste de ce qui arrive bientôt, « Ouvrir la caisse »
+et « Se déconnecter ».
 
 **Connexion de la caisse** (écran plein, à chaque ouverture de l'appli) :
 - *Première installation* (aucun compte) : nom, code PIN de 6 chiffres deux fois, code d'accès du
@@ -191,10 +237,12 @@ tout seul ; **ne jamais utiliser `dangerouslySetInnerHTML`** ni la propriété `
 | Salle, Bar, Cuisine, Carte | `src/composants/Pages.jsx` | `Salle`, `Bons`, `Carte` |
 | les fenêtres (table, format, addition) | `src/composants/Fenetres.jsx` | `DialogueTable`, `DialogueFormat`, `DialogueAddition` |
 | l'écran de connexion de la caisse | `src/composants/Depart.jsx` | `Installation`, `Pin`, `Secours`, `NouveauPin` |
-| la page de connexion par compte : textes, formulaires | `login.html` | légendes `<li class="etape">`, `#formulaire`, `#nouveau` |
-| la présentation 3D : décor, places des serveurs, caméra | `login.css` | `.scene[data-etape="N"] .serveur.a { left; top }` (en % du sol), `.scene[data-etape="N"] .salle3d` |
-| le plateau, le ticket, les champs | `login.css` | `.plateau`, `.ticket`, `.champ`, `.bouton` |
-| ce que fait la page de connexion, les messages d'erreur | `login.js`, `auth.js` | `seConnecter`, `entrer`, `traduireErreur` |
+| l'accueil : titre, textes des chapitres, mesures, tiroir de connexion, panneau Sécurité | `login.html` | `.titre`, `.chapitre`, `.mesures`, `#tiroir`, `#securite` |
+| le récit : jalons du service, caméra, trajets, étiquettes, plan de la salle | `histoire.js` | `JALONS`, `CLES_CAMERA`, `MONDE`, `ROUTES`, `SEQUENCES` |
+| le dessin 3D : couleurs, matières, brouillard, particules, étiquettes | `scene3d.js` | constantes en tête, `creerScene` |
+| le moniteur : phrases dictées, lignes du journal | `hud.js` | `EVENEMENTS`, `AMBIANCE`, `DEMARRAGE` |
+| l'apparence de l'accueil, du tiroir et de l'espace admin (couleurs, polices, tailles) | `login.css` | variables `:root`, `.hud`, `.titre`, `.tiroir`, `.carte` |
+| ce que fait la page : défilement, démo, tiroir, messages d'erreur | `login.js`, `auth.js` | `installerHistoire`, `installerDemo`, `creerTiroir`, `seConnecter`, `entrer`, `traduireErreur` |
 | l'écran Équipe | `src/composants/Equipe.jsx` | `Statistiques`, `Reglages`, `JournalSecurite`, `DialogueCompte`, `DialoguePoste` |
 | ce qui se passe quand on agit (règles, oreillette, carnet) | `src/service.js` | `executer`, `appliquerEtAnnoncer`, `annoncer`, `synchroniser` |
 | une règle du service | `logique.js` | voir `docs/ACTIONS.md` |

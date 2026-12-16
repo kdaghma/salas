@@ -154,9 +154,43 @@ Détail du fonctionnement : [CONNEXION.md](CONNEXION.md).
 - **Pas de redirection ouverte** : la page d’arrivée vient d’une liste fixe
   (`pageDuRole`, lue avec `Object.hasOwn` : `constructor` ou `__proto__` ne sont pas des rôles).
 - **Affichage** : `textContent` uniquement (prénom, messages) ; aucun style ni script en ligne, le
-  script ne change que des classes et l’attribut `data-etape`.
+  script ne change que des classes et des attributs.
 - **Déconnexion** : Supabase annule la session (`/auth/v1/logout`), puis l’appareil l’oublie,
   même hors ligne. `login.html?sortie` sert à changer de compte sur un téléphone partagé.
+
+### Accueil, moniteur et maquette 3D (0.10.0 ; failles 21 à 23, 33, 35 à 38, 39, 149, 150)
+L'accueil est une vitrine publique : n'importe qui peut l'ouvrir, et elle porte un formulaire de mot
+de passe. Rien n'y est confidentiel, et rien n'y parle à un service extérieur.
+- **Aucune ressource d'un autre site** : Three.js (la 3D) et la police (Inter) sont des
+  **fichiers du site** (`three`, `@fontsource/inter`, copiés dans `dist/`).
+  Pas de CDN, pas de Google Fonts : la CSP `script-src 'self'` les bloquerait, un script d'un tiers
+  sur une page de mot de passe serait un risque (chaîne d'approvisionnement), et Google Fonts
+  transmettrait l'adresse IP des visiteurs à Google (vie privée). La CSP n'a **pas** changé.
+- **Chaîne d'approvisionnement** : `three` et `@fontsource/*` sont en **version exacte**
+  (`package.json`, `package-lock.json` à jour, testé) ; `npm audit` : 0 vulnérabilité. Le fichier de
+  la 3D est chargé par `import()` depuis le site lui-même.
+- **Pas d'injection** : le moniteur n'écrit que des textes de `hud.js` (`textContent` ; la classe de
+  statut vient d'une liste fermée, lue avec `Object.hasOwn`) ; les étiquettes de la 3D sont
+  **dessinées sur un canvas** à partir de `histoire.js`, pas insérées dans la page. Aucun
+  `innerHTML`, `eval`, `new Function`, ni style posé par script dans l'accueil (testé par lecture du
+  code, avec des mutations vérifiées).
+- **Une simulation, pas un espion** : `hud.js`, `histoire.js` et `scene3d.js` n'ont ni micro
+  (`getUserMedia`), ni réseau (`fetch`, WebSocket…), ni chargement de fichier, ni stockage (testé). Le
+  moniteur affiche « SIMULATION ». Le gyroscope n'est écouté que là où aucune autorisation n'est
+  demandée (jamais sur iPhone) et ne sort pas de la page.
+- **Rien d'inventé** : la page n'affiche aucun chiffre de performance qui ne soit pas mesuré, et le
+  panneau « Sécurité » ne dit que des faits vérifiables dans le code (un site qui promet plus qu'il
+  ne tient est une faille de confiance, et un risque juridique).
+- **Pas de ressources gaspillées** : résolution plafonnée (×2), moins de particules sur écran
+  tactile, rendu à la demande avec « Réduire les animations », démo qui ne saute pas quand l'onglet
+  dort, journal du moniteur borné à 6 lignes, perte du contexte WebGL gérée (la 3D se retire, la
+  page continue), libération des ressources à l'arrêt (`dispose`). Sans WebGL, Three.js n'est même
+  pas téléchargé.
+- **Fenêtres** : le tiroir de connexion et le panneau « Sécurité » sont des `<dialog>` natifs
+  (focus gardé dans la fenêtre, Échap, fond inerte) ; aucun lien vers l'extérieur (pas de
+  `target="_blank"`).
+- **Version affichée** : le panneau « Sécurité » montre la version de l'application (`package.json`), pas celle de
+  ses dépendances.
 
 ### En-têtes et publication (failles 35 à 38, 137, 143, 147)
 `vercel.json` ajoute à chaque page les en-têtes suivants :
@@ -191,6 +225,10 @@ Pour fermer encore plus, remplacer `*` par l'identifiant exact du projet Supabas
 - Depuis 0.8.0 : `react` et `react-dom` (affichage), `vite` et `@vitejs/plugin-react`
   (compilation, jamais publiés), `@electric-sql/pglite` (tests uniquement). Versions **figées**
   dans `package.json` et `package-lock.json` (installer avec `npm ci`).
+- Depuis 0.10.0 : `three` (maquette 3D de l'accueil) et `@fontsource/barlow-condensed`,
+  `@fontsource/inter`, `@fontsource/jetbrains-mono` (polices du site, en fichiers locaux). Versions
+  **exactes**, sans `^` ni `~`. Pour les mettre à jour : changer la version, `npm install`,
+  `npm test`, `npm audit`, regarder l'accueil sur téléphone.
 - Aucune bibliothèque côté serveur : `api/` n'utilise que Node et `fetch` (pas de SDK Supabase).
 - `npm audit` à lancer avant chaque mise en ligne (0 vulnérabilité connue au 15/12/2026). Avant
   d'ajouter un paquet, se demander s'il est indispensable.
@@ -235,6 +273,10 @@ Restent à traiter (prochaine étape : l'équipe dans le carnet commun) :
    CSP stricte l’empêche). Elle expire et se renouvelle ; déconnexion sur téléphone partagé.
 9. **Canal temps réel public** : protégé par son nom secret, il n'est pas chiffré pour un seul
    destinataire. Il ne contient que des numéros de version ; ne jamais y ajouter de donnée.
+10. **La maquette 3D n'est pas testée sur un vrai iPhone** (0.10.0) : le rendu a été vérifié dans
+    Chrome (ordinateur et émulation d'iPhone), pas dans Safari. À regarder sur un vrai téléphone
+    avant une démonstration. Les polices et Three.js ne se mettent pas à jour seuls : surveiller
+    `npm audit`.
 
 ## Liste de contrôle à chaque modification
 
@@ -250,6 +292,9 @@ Restent à traiter (prochaine étape : l'équipe dans le carnet commun) :
 - [ ] Rien de secret ne passe par le canal temps réel ni dans la réponse de `/api/carnet` ?
 - [ ] Un nouvel export de données neutralise-t-il les formules (`celluleCSV`) ?
 - [ ] Un nouvel événement sensible (connexion, droits, réglages) est-il noté dans le journal de sécurité, sans secret ?
+- [ ] Un nouveau texte de l'accueil (moniteur, étiquette 3D) vient-il d'une constante du code et s'affiche-t-il sans HTML (`textContent` ou dessin sur canvas) ?
+- [ ] Une nouvelle dépendance de l'accueil (script, police, image) est-elle embarquée dans le site, en version exacte, et `npm audit` reste-t-il à 0 ? Jamais de CDN.
+- [ ] Un chiffre ou une promesse affichés sur la page publique sont-ils mesurés ou vérifiables dans le code ?
 - [ ] Une nouvelle lecture de Supabase depuis le navigateur passe-t-elle par la clé publique et une règle RLS qui limite aux lignes de la personne ? Aucun droit d’écriture sur `profils` ?
 - [ ] Une nouvelle redirection va-t-elle vers une page d’une liste fixe (jamais une adresse lue dans l’URL) ?
 - [ ] Aucun mot de passe ni jeton n’est écrit dans le stockage, l’adresse ou un journal (seule la session de `auth.js`) ?
